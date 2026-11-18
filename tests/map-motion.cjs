@@ -67,6 +67,31 @@ test('editor renders road buffer and editable vertices and posts coordinates onl
     assert.equal(messages.length,1);assert.equal(messages[0].type,'zone-point');
     m.onpointerdown(e);m.onpointermove({...e,clientX:180});m.onpointerup({...e,clientX:180});assert.equal(messages.length,1);
 });
+test('staff editor adds, moves, removes and undoes points, preserves the draft on a rejected publish',async()=>{
+    const f=fixture('');
+    const field={kind:{value:'Road'},radius:{value:'25',parentElement:{}},geometry:{}};
+    const submit={},events={};
+    const form=f.get('zone-form');
+    form.elements=field;form.querySelector=()=>submit;form.addEventListener=(k,v)=>{events[k]=v;};
+    const frame=f.get('zone-map');
+    frame.contentWindow={quettaEditZones(){}}; frame.addEventListener=()=>{};
+    const move=f.get('move-point');move.replaceChildren=()=>{move.value='';};
+    f.get('zone-data').textContent=JSON.stringify({center:{lat:30.19,lng:67},points:[],others:[]});
+    const doc=f.ctx.document;doc.querySelector=s=>s==='.zone-form'?form:f.get(s.slice(1));
+    f.ctx.Option=class {};f.ctx.URL=URL;f.ctx.FormData=class {};
+    f.ctx.window.addEventListener=(k,v)=>{events[k]=v;};
+    f.ctx.location.origin='http://local';
+    f.run(load('wwwroot/zone-editor.js'));
+    const tap=(lat,lng)=>events.message({origin:'http://local',source:frame.contentWindow,data:{type:'zone-point',lat,lng}});
+    tap(30.19,67);tap(30.191,67);assert.equal(submit.disabled,false);
+    move.value='0';tap(30.192,67);assert.equal(JSON.parse(field.geometry.value)[0].lat,30.192);
+    move.value='1';f.get('remove-point').onclick();assert.equal(submit.disabled,true);
+    f.get('undo-point').onclick();assert.equal(JSON.parse(field.geometry.value).length,2);
+    const draft=field.geometry.value;
+    f.ctx.fetch=async()=>({ok:false,url:'http://local/admin/zones/save',json:async()=>({error:'Reopen this zone.'})});
+    await events.submit({preventDefault(){}});
+    assert.equal(draft,field.geometry.value);assert.equal(f.get('point-count').textContent,'Reopen this zone.');
+});
 for(const reduced of [false,true]) test('street map gestures, Fit, offline retry and restored selection, reduced='+reduced, () => {
     const f=fixture(trip+'&motion='+(reduced?'0':'1'));
     f.run(street);

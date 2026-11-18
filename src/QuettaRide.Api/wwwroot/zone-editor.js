@@ -8,6 +8,10 @@
         const kind=field.kind.value, road=kind==='Road';
         field.radius.parentElement.hidden=!road; field.radius.disabled=!road;
         document.querySelector('#territory-options').hidden=kind!=='Territory';
+        document.querySelector('#drawing-hint').textContent=kind==='Territory'
+            ?'Tap the corners of the territory. Checked activities must take place inside the assigned territory.'
+            :road?'Tap along the centre of the closed road. The red buffer blocks pickups and drop-offs and warns approaching riders.'
+                 :'Tap around the edge of the closed area. The red area blocks pickups and drop-offs and warns approaching riders.';
         const minimum=road?2:3;
         count.textContent=points.length+' points · '+(points.length<minimum?'Add '+(minimum-points.length)+' more to publish':'Ready to publish');
         form.querySelector('[type=submit]').disabled=points.length<minimum;
@@ -51,4 +55,19 @@
     };
     search.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();find.click();}};
     frame.addEventListener('load',()=>render(true));render(true);
+    form.addEventListener('submit',async e=>{
+        e.preventDefault();
+        const submit=form.querySelector('[type=submit]');if(submit.disabled)return;
+        submit.disabled=true;count.textContent='Publishing…';
+        try{
+            const response=await fetch(form.action,{method:'POST',body:new FormData(form),headers:{Accept:'application/json'}});
+            const target=new URL(response.url);
+            if(response.ok && response.redirected && target.origin===location.origin && target.pathname==='/admin/zones'){
+                location.assign(target.href);return;
+            }
+            const error=await response.json().catch(()=>null);
+            count.textContent=error?.error||'Could not publish. Check your session and try again.';
+        }catch{count.textContent='Could not confirm publication. Check the published zones before retrying.';}
+        submit.disabled=false;
+    });
 })();
