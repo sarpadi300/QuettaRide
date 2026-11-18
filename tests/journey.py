@@ -154,10 +154,20 @@ def journey(folder):
             time.sleep(.25)
         p.terminate()
         raise AssertionError("API did not start")
+    def stop(process):
+        if in_process:
+            process.stdin.close()
+        else:
+            process.terminate()
+        try:
+            process.wait(timeout=15)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait(timeout=15)
+
     def restart(**windows):
         nonlocal proc
-        proc.terminate()
-        proc.wait(timeout=15)
+        stop(proc)
         env.update(windows)
         proc=start()
     with open(pathlib.Path(folder)/"server.log", "ab") as log:
@@ -392,7 +402,7 @@ def journey(folder):
             raise
         finally:
             if proc and proc.poll() is None:
-                proc.terminate();proc.wait(timeout=15)
+                stop(proc)
 
 if __name__=="__main__":
     with tempfile.TemporaryDirectory(prefix="qr-journey-") as store:
