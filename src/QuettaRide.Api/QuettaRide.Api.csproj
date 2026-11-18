@@ -2,7 +2,8 @@
 <PropertyGroup><TargetFramework>net10.0</TargetFramework><UserSecretsId>QuettaRide-Local</UserSecretsId></PropertyGroup>
 <ItemGroup>
 <ProjectReference Include="../QuettaRide.Core/QuettaRide.Core.csproj"/>
-<PackageReference Include="SixLabors.ImageSharp" Version="3.2.0"/>
+<PackageReference Include="SkiaSharp" Version="4.157.0"/>
+<PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="4.157.0"/>
 <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="8.0.27"/>
 <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="8.0.8"/>
 <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.5"/>
