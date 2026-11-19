@@ -15,11 +15,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Check public DNS and HTTPS
+        id: public
+        continue-on-error: true
         run: |
+          dig +time=4 +tries=1 sarpadi.com NS +short
           dig +time=4 +tries=1 ride.sarpadi.com A +noall +comments +answer
+          ok=true
           for path in health/ready admin/login; do
-            curl -sS --max-time 8 -o /dev/null -w "$path HTTP %{http_code}\n" "https://ride.sarpadi.com/$path" || true
+            code=$(curl -sS --max-time 8 -o /dev/null -w '%{http_code}' "https://ride.sarpadi.com/$path") || ok=false
+            echo "$path HTTP $code"
+            [[ $code == 200 ]] || ok=false
           done
+          "$ok"
       - name: Check the Quetta Ride release on the VPS
         env:
           VPS_HOST: ${{ vars.VPS_HOST || '187.77.114.126' }}
@@ -46,6 +53,15 @@ jobs:
             find "$HOME/quetta-ride/releases" -mindepth 2 -maxdepth 2 -name release.sh -printf 'Release script: %P\n'
           fi
           df -h "$HOME"
+          if test -s "$HOME/quetta-ride/.env"; then echo "Database credentials initialized."; fi
+          if test -L "$HOME/quetta-ride/current"; then echo "Active release: $(readlink "$HOME/quetta-ride/current")"; fi
+          find "$HOME/quetta-ride/releases" -maxdepth 2 -name release.env -printf 'Prepared release: %P\n' 2>/dev/null || true
+          for process in 'release.sh' 'docker load' 'compose.*up' 'docker-compose.*up' 'flock -w'; do
+            # Report counts only. Process arguments can include credentials.
+            echo "Processes matching $process: $(pgrep -fc "$process" || true)"
+          done
+          timeout 12s docker image ls postgis/postgis --format 'Database image: {{.Tag}} {{.Size}}'
+          curl -sS --max-time 12 -o /dev/null -w 'Docker Hub registry HTTP %{http_code}\n' https://registry-1.docker.io/v2/ || true
           timeout 12s docker image ls quetta-ride-api --format 'Application image: {{.Tag}} {{.Size}}'
           timeout 12s docker ps -a --filter label=com.docker.compose.project=quettaride --format 'Container: {{.Names}} {{.Status}}'
           for path in health/ready admin/login; do
@@ -53,3 +69,6 @@ jobs:
               -o /dev/null -w "Loopback $path HTTP %{http_code}\n" "http://127.0.0.1:5291/$path" || true
           done
           CHECK
+      - name: Require public readiness
+        if: steps.public.outcome != 'success'
+        run: exit 1
