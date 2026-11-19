@@ -63,8 +63,9 @@ jobs:
           : "${SSH_KEY:?Set the VPS_SSH_KEY Actions secret for this repository}"
           [[ "$VPS_HOST" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ ]]
           install -d -m 700 ~/.ssh
-          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519
-          chmod 600 ~/.ssh/id_ed25519
+          umask 077
+          python3 .github/scripts/prepare_ssh_key.py
+          unset SSH_KEY
           if [[ -n "$KNOWN_HOSTS" ]]; then
             printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
           else
