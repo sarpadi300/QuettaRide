@@ -2,6 +2,8 @@ name: Quetta Ride API and admin
 on:
   push:
     branches: [main, develop]
+    paths-ignore:
+      - '.github/workflows/production-status.yml'
   pull_request:
   workflow_dispatch:
 

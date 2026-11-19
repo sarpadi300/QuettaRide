@@ -1,0 +1,55 @@
+name: Quetta Ride production status
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/production-status.yml']
+permissions:
+  contents: read
+jobs:
+  health:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check public DNS and HTTPS
+        run: |
+          dig +time=4 +tries=1 ride.sarpadi.com A +noall +comments +answer
+          for path in health/ready admin/login; do
+            curl -sS --max-time 8 -o /dev/null -w "$path HTTP %{http_code}\n" "https://ride.sarpadi.com/$path" || true
+          done
+      - name: Check the Quetta Ride release on the VPS
+        env:
+          VPS_HOST: ${{ vars.VPS_HOST || '187.77.114.126' }}
+          KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+          SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          [[ "$VPS_HOST" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ ]]
+          umask 077
+          install -d -m 700 ~/.ssh
+          python3 .github/scripts/prepare_ssh_key.py
+          unset SSH_KEY
+          if [[ -n "$KNOWN_HOSTS" ]]; then
+            printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          else
+            cp deploy/vps-known-hosts ~/.ssh/known_hosts
+          fi
+          timeout 90s ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=12 \
+            -o ServerAliveInterval=10 -o ServerAliveCountMax=2 "deploy@$VPS_HOST" 'bash -s' <<'CHECK'
+          set -eu
+          echo "Authenticated to VPS."
+          if test -d "$HOME/quetta-ride/releases"; then
+            find "$HOME/quetta-ride/releases" -mindepth 1 -maxdepth 1 -type d -printf 'Release directory: %f\n'
+            find "$HOME/quetta-ride/releases" -mindepth 2 -maxdepth 2 -name release.sh -printf 'Release script: %P\n'
+          fi
+          df -h "$HOME"
+          timeout 12s docker image ls quetta-ride-api --format 'Application image: {{.Tag}} {{.Size}}'
+          timeout 12s docker ps -a --filter label=com.docker.compose.project=quettaride --format 'Container: {{.Names}} {{.Status}}'
+          for path in health/ready admin/login; do
+            curl -sS --max-time 8 -H 'Host: ride.sarpadi.com' -H 'X-Forwarded-Proto: https' \
+              -o /dev/null -w "Loopback $path HTTP %{http_code}\n" "http://127.0.0.1:5291/$path" || true
+          done
+          CHECK
