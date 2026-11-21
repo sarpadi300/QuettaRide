@@ -14,6 +14,7 @@
 | --- | --- |
 | Landmark and exact pickup | Search an approved landmark in English, Urdu and Roman Urdu. Move the pickup pin from the landmark to a real entrance, confirm it, and enter a short pickup note. The assigned rider sees that exact confirmed pin and note. |
 | Offer with rider screen locked | Verified rider goes online and locks the device. The notification arrives with the app in the background and opens the current offer. Repeat with Android battery saving enabled and record delivery time. |
+| Expiry while locked/offline | Lock the rider phone, disconnect until the offer expires, then reconnect. No delayed new-offer alert should arrive. Repeat with a PKR 5 revision before expiry and verify that opening the notification shows current server state, not the old fare. Also check that a notification already displayed before expiry cannot open an actionable expired offer. |
 | Fare revision | Change the offer by PKR 5 while searching. A rider cannot accept the superseded offer. The new fare appears when the rider reloads, and it locks on assignment. |
 | Weak or lost connection | Turn one phone's mobile data off and back on during search and during the trip. Both devices recover the same trip, fare and latest phase; no duplicate booking. Stale GPS is labelled. |
 | Contact and tracking | Test trip chat, staffed Call support and the copied trip ID. Book for someone else with their consent; the assigned rider can call them and the booker can track the trip. |

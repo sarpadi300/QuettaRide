@@ -105,6 +105,8 @@ public sealed partial class Rides(RideDb db,IRoutes routes,IConfiguration cfg,ID
         if(t.RiderId.HasValue)Notice(t.RiderId.Value,kind,t.Id);
     }
     void Notice(Guid account,string kind,Guid trip)=>db.Add(new Notice{AccountId=account,Kind=kind,TripId=trip,Due=Now});
+    // One actionable notification per offer; matching IDs also identify its exact fare round without a schema change.
+    void NoticeOffer(Offer offer,string kind)=>db.Add(new Notice{Id=offer.Id,AccountId=offer.RiderId,Kind=kind,TripId=offer.TripId,Due=Now});
     public async Task Location(Guid id,PositionInput input)
     {
         new Place("GPS",input.Lat,input.Lng).Validate();
@@ -190,7 +192,8 @@ public sealed partial class Rides(RideDb db,IRoutes routes,IConfiguration cfg,ID
         if(slots<=0||(!t.CustomerChooses&&pending>0))return;
         var q=await db.Set<Quote>().FindAsync(t.QuoteId)??throw new RuleError("Quote missing.");
         foreach(var p in (await Eligible(q)).Where(p=>offers.All(x=>x.RiderId!=p.Id||x.State=="Cancelled")).Take(slots)){
-            db.Add(new Offer{TripId=t.Id,RiderId=p.Id,Created=Now,Expires=new[]{Now.AddSeconds(Setting("OfferSeconds",30)),t.Deadline}.Min(),PickupKm=p.Km});Notice(p.Id,"Offer",t.Id);
+            var offer=new Offer{TripId=t.Id,RiderId=p.Id,Created=Now,Expires=new[]{Now.AddSeconds(Setting("OfferSeconds",30)),t.Deadline}.Min(),PickupKm=p.Km};
+            db.Add(offer);NoticeOffer(offer,"Offer");
         }
     }
     public async Task<List<Account>> DispatchChoices(Trip trip)
@@ -218,7 +221,7 @@ public sealed partial class Rides(RideDb db,IRoutes routes,IConfiguration cfg,ID
                 Expires=new[]{Now.AddSeconds(Setting("OfferSeconds",30)),trip.Deadline}.Min()};
             db.Add(chosen);
         }
-        Notice(rider,"Offer",trip.Id);
+        if(!db.Set<Notice>().Local.Any(n=>n.Id==chosen.Id)&&await db.Set<Notice>().FindAsync(chosen.Id)==null)NoticeOffer(chosen,"Offer");
         Event(trip,"DispatchOffer",reason,null);
     }
     public async Task<Trip> Respond(Guid id,Guid offerId,bool accept)

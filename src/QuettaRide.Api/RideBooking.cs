@@ -83,8 +83,8 @@ public sealed partial class Rides
         foreach(var o in previous.Where(o=>OpenOffer(o.State)))o.State="Superseded";
         t.SearchRestarted=Now;
         foreach(var rider in renew){
-            db.Add(new Offer{TripId=id,RiderId=rider,Created=t.SearchRestarted.Value,Expires=new[]{Now.AddSeconds(Setting("OfferSeconds",30)),t.Deadline}.Min(),PickupKm=eligible[rider].Km});
-            Notice(rider,"FareChanged",id);
+            var offer=new Offer{TripId=id,RiderId=rider,Created=t.SearchRestarted.Value,Expires=new[]{Now.AddSeconds(Setting("OfferSeconds",30)),t.Deadline}.Min(),PickupKm=eligible[rider].Km};
+            db.Add(offer);NoticeOffer(offer,"FareChanged");
         }
         Event(t,"FareChanged",Rules.Pkr(prior)+" → "+Rules.Pkr(q.Fare),customer);
         return new{q.Fare,a.Version};

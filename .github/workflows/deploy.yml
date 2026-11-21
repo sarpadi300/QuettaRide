@@ -23,6 +23,7 @@ jobs:
           dotnet build tests/QuettaRide.TestHost -c Release
           node --test tests/map-motion.cjs
           dotnet tests/QuettaRide.TestHost/bin/Release/net10.0/QuettaRide.TestHost.dll --verify-place-search
+          dotnet tests/QuettaRide.TestHost/bin/Release/net10.0/QuettaRide.TestHost.dll --verify-offer-alerts
           QR_TEST_CONFIGURATION=Release python3 tests/admin_dashboard.py --in-process
           QR_TEST_CONFIGURATION=Release python3 tests/journey.py --in-process
       - name: Build and exercise the production deployment

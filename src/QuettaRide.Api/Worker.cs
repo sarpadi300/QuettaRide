@@ -38,8 +38,20 @@ public sealed class DispatchWorker(IServiceScopeFactory scopes,IHubContext<RideH
                 var notices=await db.Set<Notice>().Where(x=>!x.Delivered&&x.Due<=DateTime.UtcNow).OrderBy(x=>x.Due).Take(50).ToListAsync(stop);
                 var pushEnabled=notices.Count>0&&(await db.Set<OperationsPreferences>().FindAsync([1],stop))?.PushEnabled!=false;
                 foreach(var n in notices){
-                    try{await hub.Clients.User(n.AccountId.ToString()).SendAsync("refresh",new{eventId=n.Id,kind=n.Kind,tripId=n.TripId},stop);
-                        if(pushEnabled&&n.Kind!="Location")foreach(var device in await db.Set<Device>().Where(x=>x.AccountId==n.AccountId).ToListAsync(stop))await push.Send(device.Token,n,stop);
+                    try{
+                        bool actionable=OfferAlert.IsActionableKind(n.Kind);
+                        var expiry=actionable ? await OfferAlert.Expiry(db,n,DateTime.UtcNow,stop) : null;
+                        // Stale and pre-upgrade notices may invalidate the screen without announcing an offer.
+                        var kind=actionable && expiry==null ? "" : n.Kind;
+                        await hub.Clients.User(n.AccountId.ToString()).SendAsync("refresh",new{eventId=n.Id,kind,tripId=n.TripId},stop);
+                        if(pushEnabled&&n.Kind!="Location"&&(!actionable||expiry!=null))
+                            foreach(var device in await db.Set<Device>().Where(x=>x.AccountId==n.AccountId).ToListAsync(stop)){
+                                if(actionable){
+                                    expiry=await OfferAlert.Expiry(db,n,DateTime.UtcNow,stop);
+                                    if(expiry==null)break;
+                                }
+                                await push.Send(device.Token,n,stop,expiry);
+                            }
                         n.Delivered=true;
                     }catch(HttpRequestException){n.Attempts++;n.Due=DateTime.UtcNow.AddSeconds(Math.Min(900,Math.Pow(2,Math.Min(n.Attempts,10))));}
                 }
@@ -50,11 +62,26 @@ public sealed class DispatchWorker(IServiceScopeFactory scopes,IHubContext<RideH
         }
     }
 }
+public static class OfferAlert
+{
+    public static bool IsActionableKind(string kind)=>kind is "Offer" or "FareChanged";
+
+    public static Task<DateTime?> Expiry(RideDb db,Notice notice,DateTime now,CancellationToken ct=default) =>
+        (from offer in db.Set<Offer>().AsNoTracking()
+         join trip in db.Set<Trip>().AsNoTracking() on offer.TripId equals trip.Id
+         where offer.Id==notice.Id && trip.Id==notice.TripId && offer.RiderId==notice.AccountId
+            && offer.State=="Pending" && offer.Expires>now && trip.State=="Searching" && trip.Deadline>now
+            && (trip.SearchRestarted==null || offer.Created>=trip.SearchRestarted.Value)
+         select (DateTime?)(offer.Expires<trip.Deadline ? offer.Expires : trip.Deadline)).SingleOrDefaultAsync(ct);
+
+    public static int RemainingSeconds(DateTime expiry,DateTime now)=>(int)Math.Clamp(Math.Floor((expiry-now).TotalSeconds),0,2_419_200);
+}
+
 public sealed class Push(IHttpClientFactory http,IConfiguration cfg)
 {
     string? access;DateTime until;
     static string B64(byte[] bytes)=>Convert.ToBase64String(bytes).TrimEnd('=').Replace('+','-').Replace('/','_');
-    public async Task Send(string device,Notice notice,CancellationToken ct)
+    public async Task Send(string device,Notice notice,CancellationToken ct,DateTime? expiry=null)
     {
         if(cfg.GetValue<bool>("Development:Simulation"))return;
         var file=cfg["Push:ServiceAccountFile"];if(string.IsNullOrWhiteSpace(file)||!File.Exists(file))throw new HttpRequestException("Push configuration required.");
@@ -72,8 +99,15 @@ public sealed class Push(IHttpClientFactory http,IConfiguration cfg)
         using var msg=new HttpRequestMessage(HttpMethod.Post,"https://fcm.googleapis.com/v1/projects/"+svc.GetProperty("project_id").GetString()+"/messages:send");
         msg.Headers.Authorization=new AuthenticationHeaderValue("Bearer",access);
         // Only time-sensitive, user-visible ride updates should wake a sleeping phone.
-        var priority=notice.Kind is "Offer" or "FareChanged" or "Assigned" ? "HIGH" : "NORMAL";
-        msg.Content=JsonContent.Create(new{message=new{token=device,android=new{priority},notification=new{title="Quetta Ride",body=notice.Kind switch {"Offer"=>"New ride request. Open to see the pickup and destination.","FareChanged"=>"The customer changed the fare offer.","Assigned"=>"Your ride has been matched.","OfferDeclined" or "ProposalWithdrawn"=>"A rider declined the offer.","ProposalReceived"=>"A rider accepted your offer.","RideMessage"=>"New message in your ride chat.",_=>"Open the app for a ride update."}},data=new{eventId=notice.Id.ToString(),kind=notice.Kind}}});
+        var priority=OfferAlert.IsActionableKind(notice.Kind)||notice.Kind=="Assigned" ? "HIGH" : "NORMAL";
+        var android=new Dictionary<string,object>{{"priority",priority}};
+        if(expiry is DateTime deadline){
+            int seconds=OfferAlert.RemainingSeconds(deadline,DateTime.UtcNow);
+            if(seconds==0)return;
+            android["ttl"]=FormattableString.Invariant($"{seconds}s");
+            android["notification"]=new{tag=notice.TripId?.ToString()};
+        }
+        msg.Content=JsonContent.Create(new{message=new{token=device,android,notification=new{title="Quetta Ride",body=notice.Kind switch {"Offer"=>"New ride request. Open to see the pickup and destination.","FareChanged"=>"The customer changed the fare offer.","Assigned"=>"Your ride has been matched.","OfferDeclined" or "ProposalWithdrawn"=>"A rider declined the offer.","ProposalReceived"=>"A rider accepted your offer.","RideMessage"=>"New message in your ride chat.",_=>"Open the app for a ride update."}},data=new{eventId=notice.Id.ToString(),kind=notice.Kind}}});
         using var response=await client.SendAsync(msg,ct);response.EnsureSuccessStatusCode();
     }
 }
