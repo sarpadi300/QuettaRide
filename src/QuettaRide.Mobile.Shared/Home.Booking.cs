@@ -36,6 +36,7 @@ public partial class Home
         ShowTripMap(estimate);
         FareDetails(estimate, reviewingOffer: adjustable);
         var pickupNote=Field(L("Pickup note (optional)","پک اپ کی ہدایت (اختیاری)"),note);
+        pickupNote.Placeholder=L("e.g. Meet me at the main gate","مثلاً مرکزی دروازے پر ملیں");
         pickupNote.MaxLength=200;pickupNote.TextChanged+=(_,e)=>note=e.NewTextValue??"";
         ShowAvailability();
         Notice(adjustable
@@ -52,6 +53,7 @@ public partial class Home
             await api.Call(chooseRider ? "customer/ride-searches" : "customer/book", new { quoteId = estimate.Str("id"), operation = bookingKey, note, offeredFarePaisa, passenger=otherPassenger && service=="Ride"?new{name=passengerName.Trim(),phone=passengerPhone.Trim()}:null,paymentChoice=billingCompanyId==null?chosenPayment:"Cash", parcel=service=="Parcel"?ParcelBooking():null, companyId=billingCompanyId });
             RideAudio.Play(RideCue.Confirm);
             ClearPassenger();
+            note="";
             ClearParcel();
             await Dashboard();
         });
@@ -96,11 +98,11 @@ public partial class Home
     Func<Task>? addressBack;
     JsonNode? searchPickup, searchDestination, phonePoint;
     Task Choose(bool origin, bool redraw = false, Func<JsonNode, Task>? onPick = null, Func<Task>? onBack = null,
-        string prefill = "", JsonNode? mapPickup = null, JsonNode? mapDestination = null)
+        string prefill = "", JsonNode? mapPickup = null, JsonNode? mapDestination = null, JsonNode? initialPin = null)
     {
         if (!redraw) {
             searchTerm = prefill;
-            chosenPin = null;
+            chosenPin = initialPin?.DeepClone();
             phonePoint = KnownDevicePoint();
             addressPicked = onPick;
             addressBack = onBack;
@@ -108,11 +110,11 @@ public partial class Home
             searchDestination = mapDestination ?? destination;
         }
         choosingOrigin = origin;
-        Start("search", origin ? L("Choose pickup", "روانگی منتخب کریں") : L("Choose destination", "منزل منتخب کریں"));
+        Start("search", origin ? L("Meet me here", "ملاقات کی جگہ") : L("Choose destination", "منزل منتخب کریں"));
         async Task Pick(JsonNode value)
         {
             if (addressPicked != null) { await addressPicked(value); return; }
-            if (origin) pickup = value; else {destination = value;await RememberDestination(value);}
+            if (origin) {pickup = value;fromDraft="";} else {destination = value;toDraft="";await RememberDestination(value);}
             await Dashboard();
         }
         var field = Field(L("Search place or landmark", "جگہ یا نشانی تلاش کریں"), searchTerm);
@@ -128,6 +130,7 @@ public partial class Home
             status.Text = message;
             status.IsVisible = message.Length > 0;
         }
+        Func<JsonNode,Task> selectResult=Pick;
         var search = new PlaceSearch(
             (query, token) => api.Call("places?q=" + Uri.EscapeDataString(query), cancellationToken: token),
             () =>
@@ -147,7 +150,7 @@ public partial class Home
                         var km=Location.CalculateDistance(phonePoint.Num("lat"),phonePoint.Num("lng"),item.Num("lat"),item.Num("lng"),DistanceUnits.Kilometers);
                         detail=string.Join(" · ",new[]{detail,$"{km:0.0} "+L("km from your phone","کلومیٹر فون سے")}.Where(t=>t.Length>0));
                     }
-                    var row = LinkRow(item.Str("name"), detail, () => Pick(item), "service_location");
+                    var row = LinkRow(item.Str("name"), detail, () => selectResult(item), "service_location");
                     AnimateSearchRow(row, results.Children.Count);
                     results.Add(row);
                 }
@@ -216,10 +219,20 @@ public partial class Home
         },true);
         Body.Add(settings);
         Section(L("Choose on the map","نقشے سے مقام چنیں"));
+        if(origin && addressPicked==null)
+        {
+            Text(L("Move the pin to the gate or roadside spot where your rider should meet you.",
+                   "پن اس دروازے یا سڑک کنارے جگہ پر رکھیں جہاں رائیڈر آپ سے ملے گا۔"),14);
+            selectResult=async item=>{
+                chosenPin=item.DeepClone();
+                ShowMap();RenderChoice();
+                await PageScroll.ScrollToAsync(mapHost,ScrollToPosition.Start,false);
+            };
+        }
         ShowMap();RenderChoice();
         Body.Add(Panel(mapHost,0));Body.Add(confirmation);Body.Add(pin);
         Back(addressBack);
-        _ = Submit();
+        if(!string.IsNullOrWhiteSpace(searchTerm))_ = Submit();
         return Task.CompletedTask;
     }
 
