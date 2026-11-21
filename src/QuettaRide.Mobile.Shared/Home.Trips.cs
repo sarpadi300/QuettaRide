@@ -176,6 +176,20 @@ public partial class Home
         }
         if (state is "Assigned" or "Arrived" or "InProgress")
         {
+            var helpPhone=info.Str("supportPhone").Trim();
+            if(helpPhone.Length>0)
+                Link(L("Call support","سپورٹ کو کال کریں"),info.Str("supportHours"),()=>Dial(helpPhone),"service_call");
+            else
+                Link(L("Trip support","سفر میں مدد"),L("Phone support is not set up yet","فون سپورٹ ابھی دستیاب نہیں"),ContactUs,"service_call");
+            Button(L("Copy trip ID","سفر کی شناخت کاپی کریں"),async()=>{
+                await Clipboard.Default.SetTextAsync(id);
+                Feedback(L("Trip ID copied.","سفر کی شناخت کاپی ہوگئی۔"));
+            },secondary:true);
+            if(Partner && state is "Assigned" or "Arrived")
+            {
+                Card(Stat(L("Meet the customer here","یہاں مسافر سے ملیں"),quote.Str("pickup")));
+                if(ride.Str("note").Length>0)Card(Stat(L("Pickup note","پک اپ کی ہدایت"),ride.Str("note")));
+            }
             ShowTripMap(quote, ride["position"], id,state);
             Link(L("Ride chat","سفر کی چیٹ"),L("Message the booker or rider","بک کرنے والے یا رائیڈر کو پیغام دیں"),()=>OpenChat(id));
             if(Partner && ride.Str("passengerPhone").Length>0)
@@ -201,7 +215,7 @@ public partial class Home
             },secondary:true);
         }
         if (state == "Assigned") Approach(ride);
-        if (ride.Str("note").Length > 0)
+        if (ride.Str("note").Length > 0 && !(Partner && state is "Assigned" or "Arrived"))
             Card(Stat(L("Pickup note", "روانگی کی ہدایت"), ride.Str("note")));
 
         if (!Partner && state is "Assigned" or "Arrived")

@@ -1,4 +1,6 @@
+using System.Net;
 using System.Text.Json.Nodes;
+using Microsoft.Extensions.Configuration;
 using QuettaRide.Mobile;
 
 namespace QuettaRide.Tests;
@@ -60,6 +62,45 @@ internal static class PlaceSearchChecks
         }
         foreach (var query in new[]{"91, 67","30, 181","30, 67, 5","NaN, 67"})
             if ((await local.Search(query)).Count!=0) throw new Exception("Invalid coordinates produced a pin.");
+        using var handler = new PlacesHandler();
+        using var client = new HttpClient(handler);
+        var config = new ConfigurationBuilder().AddInMemoryCollection(
+            new Dictionary<string,string?> { ["Maps:ServerKey"] = "fake-test-key" }).Build();
+        var live = new GoogleMaps(new TestHttpFactory(client),config);
+        foreach (var (input, expected) in new[] {
+            ("  Liaqat-Bazar ", "Liaquat Bazaar, Quetta"),
+            ("لِياقت بازار", "Liaquat Bazaar, Quetta"),
+            ("UOB", "University of Balochistan, Quetta"),
+            ("Mehran Gate near Liaqat Bazar", "Mehran Gate near Liaqat Bazar"),
+            ("liaq", "liaq") })
+        {
+            var result = (await live.Search(input)).Single();
+            if (handler.LastQuery != expected || result.Name != "Provider result" || result.Lat != 30.2)
+                throw new Exception("Production alias search rewrote an unknown query or did not retain the provider result.");
+        }
+        handler.Empty = true;
+        if ((await live.Search("UOB")).Count != 0)
+            throw new Exception("Empty provider response must not substitute a demo pin.");
         Console.WriteLine("PASS place search debounce, stale responses, clearing, retry, keyboard variants, landmark aliases and exact coordinate pins on both providers.");
+    }
+    private sealed class TestHttpFactory(HttpClient client) : IHttpClientFactory
+    {
+        public HttpClient CreateClient(string name) => client;
+    }
+
+    private sealed class PlacesHandler : HttpMessageHandler
+    {
+        public string? LastQuery { get; private set; }
+        public bool Empty { get; set; }
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            LastQuery = JsonNode.Parse(await request.Content!.ReadAsStringAsync(token))!["textQuery"]!.GetValue<string>();
+            var body = Empty ? "{}" :
+                """{"places":[{"displayName":{"text":"Provider result"},"location":{"latitude":30.2,"longitude":67.01}}]}""";
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json")
+            };
+        }
     }
 }

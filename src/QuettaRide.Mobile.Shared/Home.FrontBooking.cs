@@ -38,7 +38,7 @@ public partial class Home
             fields.Add(input);
             var row=new Grid{ColumnDefinitions={new ColumnDefinition(GridLength.Auto),new ColumnDefinition(GridLength.Star),new ColumnDefinition(GridLength.Auto)},ColumnSpacing=8};
             row.Add(Copy(title,14,true));row.Add(input,1);
-            var pin=ActionButton(L("Pin","پن"),()=>Choose(from,prefill:from?fromDraft:toDraft),true);
+            var pin=ActionButton(L("Pin","پن"),()=>Choose(from,prefill:from?fromDraft:toDraft,initialPin:from?pickup:destination),true);
             pin.Padding=new Thickness(10,4);row.Add(pin,2);
             Body.Add(Panel(row,8));
             var matches=new VerticalStackLayout{Spacing=4};Body.Add(matches);
@@ -55,7 +55,12 @@ public partial class Home
                         foreach(var item in items.OfType<JsonObject>().Take(6)){
                             var area=string.Join(", ",item.Str("area").Split(',',StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries).Take(2));
                             var tile=LinkRow(item.Str("name"),area,async ()=>{
-                                if(from){pickup=item.DeepClone();fromDraft="";}else{destination=item.DeepClone();toDraft="";await RememberDestination(item);}
+                                if(from)
+                                {
+                                    await Choose(true,initialPin:item,onBack:()=>Dashboard());
+                                    return;
+                                }
+                                destination=item.DeepClone();toDraft="";await RememberDestination(item);
                                 await Dashboard();
                             },"service_location");
                             AnimateSearchRow(tile,matches.Children.Count);matches.Add(tile);

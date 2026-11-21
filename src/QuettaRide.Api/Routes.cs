@@ -10,6 +10,38 @@ public interface IRoutes { Task<RouteEstimate> Estimate(Place pickup,Place desti
 public interface IAddresses { Task<List<Place>> Search(string query, CancellationToken cancellationToken = default); }
 internal static class PlaceQuery
 {
+    // Only expand complete known names, never prefixes or an address with extra detail.
+    // Google remains the source of live place results and their coordinates.
+    static readonly Dictionary<string,string> ProviderAliases = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["quetta railway station"] = "Quetta Railway Station",
+        ["quetta rail station"] = "Quetta Railway Station",
+        ["کوئٹہ ریلوے اسٹیشن"] = "Quetta Railway Station",
+        ["کوئٹہ ریلوے سٹیشن"] = "Quetta Railway Station",
+        ["liaqat bazar"] = "Liaquat Bazaar, Quetta",
+        ["liaquat bazar"] = "Liaquat Bazaar, Quetta",
+        ["liaqat bazaar"] = "Liaquat Bazaar, Quetta",
+        ["liaquat bazaar"] = "Liaquat Bazaar, Quetta",
+        ["لیاقت بازار"] = "Liaquat Bazaar, Quetta",
+        ["uob"] = "University of Balochistan, Quetta",
+        ["university of baluchistan"] = "University of Balochistan, Quetta",
+        ["university of balochistan"] = "University of Balochistan, Quetta",
+        ["جامعہ بلوچستان"] = "University of Balochistan, Quetta",
+        ["یونیورسٹی آف بلوچستان"] = "University of Balochistan, Quetta",
+        ["civil hospital quetta"] = "Civil Hospital, Quetta",
+        ["سول ہسپتال کوئٹہ"] = "Civil Hospital, Quetta",
+        ["سول اسپتال کوئٹہ"] = "Civil Hospital, Quetta",
+        ["meezan chowk"] = "Meezan Chowk, Quetta",
+        ["mizan chowk"] = "Meezan Chowk, Quetta",
+        ["mizan chawk"] = "Meezan Chowk, Quetta",
+        ["میزان چوک"] = "Meezan Chowk, Quetta"
+    };
+    public static string ForProvider(string value)
+    {
+        var key = string.Join(' ', LandmarkText(value).Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        return ProviderAliases.GetValueOrDefault(key) ?? value;
+    }
+
     public static Place? Coordinates(string query)
     {
         var numeric = new StringBuilder(query.Length);
@@ -103,7 +135,7 @@ public sealed class GoogleMaps(IHttpClientFactory http,IConfiguration config): I
         if (PlaceQuery.Coordinates(query) is { } pin) return [pin];
         if (string.IsNullOrWhiteSpace(query)) return [];
         var bias = new { circle = new { center = new { latitude = 30.1943, longitude = 67.0 }, radius = 25000 } };
-        var data=await Query("https://places.googleapis.com/v1/places:searchText",new{textQuery=query,locationBias=bias,regionCode="PK",maxResultCount=8},"places.displayName,places.location,places.formattedAddress",cancellationToken);
+        var data=await Query("https://places.googleapis.com/v1/places:searchText",new{textQuery=PlaceQuery.ForProvider(query),locationBias=bias,regionCode="PK",maxResultCount=8},"places.displayName,places.location,places.formattedAddress",cancellationToken);
         if(!data.TryGetProperty("places",out var places))return [];
         return places.EnumerateArray().Select(x=>new Place(x.GetProperty("displayName").GetProperty("text").GetString()!,x.GetProperty("location").GetProperty("latitude").GetDouble(),x.GetProperty("location").GetProperty("longitude").GetDouble(),x.TryGetProperty("formattedAddress",out var address)?address.GetString():null)).ToList();
     }

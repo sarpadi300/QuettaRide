@@ -1,0 +1,38 @@
+name: Quetta Ride Android review
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/android-review.yml'
+      - 'src/QuettaRide.Customer/**'
+      - 'src/QuettaRide.Partner/**'
+      - 'src/QuettaRide.Mobile.Shared/**'
+      - 'src/QuettaRide.Core/**'
+      - 'src/QuettaRide.Api/wwwroot/**'
+      - 'Directory.Build.props'
+      - 'global.json'
+permissions:
+  contents: read
+jobs:
+  compile:
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [Customer, Partner]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: dotnet workload install maui-android
+      - name: Compile the Android release configuration without publishing
+        env:
+          APP: ${{ matrix.app }}
+        run: |
+          dotnet build "src/QuettaRide.$APP" -c Release -p:AndroidPackageFormats=apk \
+            -p:QuettaRideTesting=false -p:RunAOTCompilation=false -p:PublishTrimmed=false
