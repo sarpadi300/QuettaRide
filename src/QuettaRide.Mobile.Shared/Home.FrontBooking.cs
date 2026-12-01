@@ -22,11 +22,12 @@ public partial class Home
         if (ManualRideMethods() is { } manual && !manual.Contains(chosenPayment)) chosenPayment="Cash";
         var offer=ActionButton(L("Offer","پیشکش"),RequestOffer);
         void EnableOffer(){offer.IsEnabled=types.Count>0&&pickup!=null&&destination!=null;offer.Opacity=offer.IsEnabled?1:.55;}
-        var mapHost=new Grid{HeightRequest=244};
+        const double mapHeight = 320;
+        var mapHost=new Grid{HeightRequest=mapHeight};
         void RenderMap()
         {
             mapHost.Clear();
-            var map=BookingMap.Create(DevelopmentMap,api.Address,pickup,destination,devicePoint:KnownDevicePoint());
+            var map=BookingMap.Create(DevelopmentMap,api.Address,pickup,destination,devicePoint:KnownDevicePoint(),embeddedHeight:mapHeight);
             SemanticProperties.SetDescription(map,L("Pickup and destination map","پک اپ اور منزل کا نقشہ"));mapHost.Add(map);
         }
         void Address(bool from)
@@ -86,7 +87,14 @@ public partial class Home
             frontResultLists.Add(matches);
             input.Focused+=(_,_)=>{foreach(var list in frontResultLists)if(list!=matches)list.Clear();};
         }
-        frontResultLists.Clear();Address(true);Address(false);
+        frontResultLists.Clear();
+        Address(true);
+        Address(false);
+        var currentLocation = ActionButton(
+            RideClient.TestingBuild ? L("Use Quetta test location","کوئٹہ کا ٹیسٹ مقام استعمال کریں") :
+                L("Use current location for pickup","پک اپ کے لیے موجودہ مقام استعمال کریں"),
+            () => Choose(true, prefill: fromDraft, requestGps: true), true);
+        Body.Add(currentLocation);
         RenderMap();Body.Add(Panel(mapHost,0));
         if(types.Count==0){Notice(L("Booking is currently unavailable.","فی الحال بکنگ دستیاب نہیں۔"));return;}
         VehiclePicker(types);

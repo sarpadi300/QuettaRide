@@ -9,7 +9,7 @@ internal static class BookingMap
     public static View Create(bool simulation, string address, JsonNode? pickup, JsonNode? destination,
         Action<double,double>? picked = null, JsonArray? zones = null, JsonNode? rider = null, bool fullScreen = false,
         JsonNode? previousRider = null, bool animateEntrance = true, JsonNode? selectedPoint = null,
-        TripMapFeed? feed=null, string vehicle="", string roadPath="", JsonNode? devicePoint=null)
+        TripMapFeed? feed=null, string vehicle="", string roadPath="", JsonNode? devicePoint=null, double embeddedHeight=240)
     {
         bool urdu = Preferences.Get("urdu", false);
         var parts = new List<string> { picked == null ? "select=0" : "select=1", urdu ? "lang=ur" : "lang=en" };
@@ -31,7 +31,7 @@ internal static class BookingMap
         // Fragment coordinates stay on the device when loading the first-party map page.
         var page = simulation ? "file:///android_asset/quetta-map.html" : address + "/map";
         var url = page + "#" + string.Join("&",parts);
-        var web = new WebView { HeightRequest=240, FlowDirection=FlowDirection.LeftToRight };
+        var web = new WebView { FlowDirection=FlowDirection.LeftToRight };
 #if ANDROID
         web.HandlerChanged += (_, _) => {
             if (web.Handler?.PlatformView is Android.Webkit.WebView native) {
@@ -60,7 +60,6 @@ internal static class BookingMap
         };
         feed?.Attach(web);
         web.Source=url;
-        web.HeightRequest=-1;
         if (fullScreen) {
 #if PARTNER
             var expanded=new Grid();
@@ -83,7 +82,7 @@ internal static class BookingMap
             BackgroundColor=Colors.White, TextColor=Color.FromArgb("#172944"),
             HorizontalOptions=LayoutOptions.Start, VerticalOptions=LayoutOptions.Start,
         };
-        var container = new Grid { HeightRequest=240, FlowDirection=FlowDirection.LeftToRight };
+        var container = new Grid { HeightRequest=embeddedHeight, FlowDirection=FlowDirection.LeftToRight };
         container.Add(web);
         container.Add(expand);
         expand.Clicked += async (_, _) =>
