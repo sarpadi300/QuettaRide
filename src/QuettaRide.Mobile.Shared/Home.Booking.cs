@@ -80,7 +80,8 @@ public partial class Home
         var feed=tripId==null?null:trackingMap;
         feed?.Update(rider);
         Body.Add(Panel(BookingMap.Create(DevelopmentMap, api.Address, from, to, rider: rider,
-            previousRider: previous, animateEntrance: !sameTrip,feed:feed,vehicle:quote.Str("vehicleType"),roadPath:quote.Str("roadPath")), 0));
+            previousRider: previous, animateEntrance: !sameTrip,feed:feed,vehicle:quote.Str("vehicleType"),roadPath:quote.Str("roadPath"),
+            embeddedHeight:tripId == null ? 240 : Math.Clamp(Height * .52, 330, 520)), 0));
         bool toPickup=Partner && state is "Assigned" or "Arrived";
         Link(toPickup?L("Navigate to pickup","پک اپ تک راستہ"):L("Road directions","سڑک کا راستہ"), L("Open in Google Maps","گوگل میپس میں کھولیں"), async () =>
         {
@@ -96,7 +97,7 @@ public partial class Home
     Func<Task>? addressBack;
     JsonNode? searchPickup, searchDestination, phonePoint;
     Task Choose(bool origin, bool redraw = false, Func<JsonNode, Task>? onPick = null, Func<Task>? onBack = null,
-        string prefill = "", JsonNode? mapPickup = null, JsonNode? mapDestination = null)
+        string prefill = "", JsonNode? mapPickup = null, JsonNode? mapDestination = null, bool requestGps = false)
     {
         if (!redraw) {
             searchTerm = prefill;
@@ -198,13 +199,28 @@ public partial class Home
             SemanticProperties.SetDescription(map,L("Choose a point on the map","نقشے پر مقام چنیں"));
             mapHost.Add(map);
         }
-        var settings=ActionButton(L("Open Android settings","اینڈرائیڈ سیٹنگز کھولیں"),()=>{AppInfo.ShowSettingsUI();return Task.CompletedTask;},true);
+        bool openLocationSettings = false;
+        var settings = ActionButton(L("Open Android settings","اینڈرائیڈ سیٹنگز کھولیں"), () =>
+        {
+            if (openLocationSettings && Platform.CurrentActivity is { } activity)
+                activity.StartActivity(new Android.Content.Intent(Android.Provider.Settings.ActionLocationSourceSettings));
+            else
+                AppInfo.ShowSettingsUI();
+            return Task.CompletedTask;
+        }, true);
         settings.IsVisible=false;
-        Button(RideClient.TestingBuild?L("Use test location in Quetta","کوئٹہ کا ٹیسٹ مقام استعمال کریں"):L("Use current GPS location","فون کا موجودہ مقام استعمال کریں"),async ()=>{
+        async Task UseGps()
+        {
             Location pos;
             try{pos=await Fix();}
-            catch(FeatureNotEnabledException){Feedback(L("Turn on Android Location, then retry or select a map pin.","فون کا مقام آن کریں یا نقشے سے مقام چنیں۔"),true);return;}
-            catch(PermissionException){Feedback(L("Allow location in Android settings or select a map pin.","سیٹنگز میں اجازت دیں یا نقشے سے مقام چنیں۔"),true);settings.IsVisible=true;return;}
+            catch(FeatureNotEnabledException)
+            {
+                Feedback(L("Turn on Location, then retry or choose a map pin.","مقام آن کریں، پھر دوبارہ کوشش کریں یا نقشے سے مقام چنیں۔"),true);
+                openLocationSettings = true;
+                settings.IsVisible = true;
+                return;
+            }
+            catch(PermissionException){Feedback(L("Allow location in Android settings or select a map pin.","سیٹنگز میں اجازت دیں یا نقشے سے مقام چنیں۔"),true);openLocationSettings=false;settings.IsVisible=true;return;}
             if(placeSearch!=search)return;
             settings.IsVisible=false;
             chosenPin=Point(RideClient.TestingBuild?L("Quetta test location","کوئٹہ کا ٹیسٹ مقام"):L("Current GPS location","فون کا موجودہ مقام"),pos.Latitude,pos.Longitude);
@@ -213,12 +229,15 @@ public partial class Home
             RenderChoice();ShowMap();
             if(!RideClient.TestingBuild)_=ResolvePin(chosenPin);
             await PageScroll.ScrollToAsync(mapHost,ScrollToPosition.Start,false);
-        },true);
+        }
+        Button(RideClient.TestingBuild?L("Use test location in Quetta","کوئٹہ کا ٹیسٹ مقام استعمال کریں"):
+            L("Use current GPS location","فون کا موجودہ مقام استعمال کریں"),UseGps,true);
         Body.Add(settings);
         Section(L("Choose on the map","نقشے سے مقام چنیں"));
         ShowMap();RenderChoice();
         Body.Add(Panel(mapHost,0));Body.Add(confirmation);Body.Add(pin);
         Back(addressBack);
+        if (requestGps) return UseGps();
         _ = Submit();
         return Task.CompletedTask;
     }
