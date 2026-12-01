@@ -180,19 +180,43 @@ public partial class Home
         Card(Stat(L("To pickup", "روانگی تک"), estimateText));
     }
 
+    void ShowRideInProgress(JsonNode quote)
+    {
+        var dot = new Microsoft.Maui.Controls.Shapes.Ellipse
+        {
+            WidthRequest = 10, HeightRequest = 10, VerticalOptions = LayoutOptions.Center,
+            Fill = new SolidColorBrush(C("#2DA678"))
+        };
+        var status = new HorizontalStackLayout { Spacing = 8 };
+        status.Add(dot);
+        status.Add(Copy(L("On the way to","راستے میں") + " " + quote.Str("destination"), 14, true));
+        const string pulse = "ride-status";
+        dot.Loaded += (_, _) =>
+        {
+            if (!Android.Animation.ValueAnimator.AreAnimatorsEnabled()) return;
+            new Animation(value => dot.Opacity = value, 1, .35, Easing.SinInOut)
+                .Commit(dot, pulse, length: 850, finished: (_, _) => dot.Opacity = 1, repeat: () => true);
+        };
+        dot.Unloaded += (_, _) => dot.AbortAnimation(pulse);
+        Body.Add(Panel(status, 8));
+    }
+
     void TripCard(JsonNode ride)
     {
         var quote = ride["quote"]!;
         var id = ride.Str("id");
         var state = ride.Str("state");
-        if (state is "InProgress" or "Completed" && ride["quote"] is JsonNode fareQuote && fareQuote.Str("serviceType") == "Ride")
-            TripPaymentSummary(ride, fareQuote);
+        bool mapFirst = state is "Assigned" or "Arrived" or "InProgress";
+        if (state == "InProgress") ShowRideInProgress(quote);
+        if (mapFirst) ShowTripMap(quote, ride["position"], id, state);
+        if ((state is "InProgress" or "Completed") && quote.Str("serviceType") == "Ride")
+            TripPaymentSummary(ride, quote);
         if(state is "Cancelled" or "NoRiderFound"){
             Card(Stat(L("Trip amount due","سفر کی واجب الادا رقم"),"PKR 0"),Caption(quote.Str("pickup")+" → "+quote.Str("destination")));
             if(!Partner && CustomerSelects(ride) && state=="NoRiderFound")SearchEnded(ride);
             return;
         }
-        TripProgress(id, state);
+        if (!mapFirst) TripProgress(id, state);
         if (!Partner && state == "Searching" && quote.Num("offerStepPaisa") > 0 && quote["fareDetails"] != null)
             PendingFare(ride);
         if(ride.Str("passengerName").Length>0)Card(Stat(L("Passenger","مسافر"),ride.Str("passengerName")));
@@ -202,11 +226,11 @@ public partial class Home
         {
             if (ChoosingRider(ride)) Link(L("View rider responses", "رائیڈرز کے جواب دیکھیں"), "", () => Dashboard());
             if (!Partner && CustomerSelects(ride) && state == "NoRiderFound") SearchEnded(ride);
-            Route(quote);
+            if (mapFirst) Body.Add(Caption(quote.Str("pickup") + " → " + quote.Str("destination")));
+            else Route(quote);
         }
-        if (state is "Assigned" or "Arrived" or "InProgress")
+        if (mapFirst)
         {
-            ShowTripMap(quote, ride["position"], id,state);
             Link(L("Ride chat","سفر کی چیٹ"),L("Message the booker or rider","بک کرنے والے یا رائیڈر کو پیغام دیں"),()=>OpenChat(id));
             if(Partner && ride.Str("passengerPhone").Length>0)
                 Link(L("Call passenger","مسافر کو کال کریں"),ride.Str("passengerName"),()=>Dial(ride.Str("passengerPhone")));
