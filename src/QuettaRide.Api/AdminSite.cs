@@ -266,7 +266,7 @@ public static partial class AdminEndpoints
         admin.MapPost("/site/image", (Delegate)SaveSiteImage);
         admin.MapGet("/rider-files", RiderFiles);
         admin.MapPost("/rider-files", SaveRiderFile);
-        admin.MapPost("/rider-files/required", SaveRequiredFields);
+        admin.MapPost("/rider-files/required", (Delegate)SaveRequiredFields);
         admin.MapGet("/rider-files/{id}/agreement", RiderAgreement);
         admin.MapPost("/riders/{id:guid}/remove", RemoveRider);
         admin.MapPost("/standing", SetStanding);
