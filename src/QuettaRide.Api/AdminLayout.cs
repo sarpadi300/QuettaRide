@@ -14,7 +14,7 @@ public static partial class AdminEndpoints
             <!doctype html><html lang="en"><head><meta charset="utf-8">
             <meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#101f3b">
             <title>{E(title)} · Quetta Ride</title><link rel="icon" type="image/svg+xml" href="/ops-mark.svg">
-            <link rel="stylesheet" href="/ops.css"></head><body><a class="skip" href="#content">Skip to content</a>{page}</body></html>
+            <link rel="stylesheet" href="/ops.css"><link rel="stylesheet" href="/look.css"></head><body><a class="skip" href="#content">Skip to content</a>{page}</body></html>
             """, "text/html; charset=utf-8", statusCode: status);
 
     static IResult LoginPage(HttpContext ctx, IAntiforgery af, bool requiresCode, string user = "", string error = "")
