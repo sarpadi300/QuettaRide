@@ -9,14 +9,24 @@ internal static class BookingMap
     public static View Create(bool simulation, string address, JsonNode? pickup, JsonNode? destination,
         Action<double,double>? picked = null, JsonArray? zones = null, JsonNode? rider = null, bool fullScreen = false,
         JsonNode? previousRider = null, bool animateEntrance = true, JsonNode? selectedPoint = null,
-        TripMapFeed? feed=null, string vehicle="", string roadPath="", JsonNode? devicePoint=null)
+        TripMapFeed? feed=null, string vehicle="", string roadPath="", JsonNode? devicePoint=null, bool searching=false, string riderLabel="")
     {
         bool urdu = Preferences.Get("urdu", false);
         var parts = new List<string> { picked == null ? "select=0" : "select=1", urdu ? "lang=ur" : "lang=en" };
         if (fullScreen) parts.Add("full=1");
         if(feed!=null)parts.Add("track=1");
+        vehicle = vehicle switch
+        {
+            "Bike" or "Cargo" => "Bike",
+            "Rickshaw" => "Rickshaw",
+            "Car" or "CarEco" or "CarAC" or "CarBusiness" or "Car-Eco" or "Car-AC" => "Car",
+            _ when vehicle.StartsWith("Car", StringComparison.OrdinalIgnoreCase) => "Car",
+            _ => ""
+        };
         if(vehicle is "Car" or "Bike" or "Rickshaw")parts.Add("vehicle="+vehicle);
-        if(!simulation && roadPath.Length is >0 and <=16000)parts.Add("road="+Uri.EscapeDataString(roadPath));
+        if(searching)parts.Add("search=1");
+        if(riderLabel.Length is >0 and <=80)parts.Add("who="+Uri.EscapeDataString(riderLabel));
+        if(roadPath.Length is >0 and <=16000)parts.Add("road="+Uri.EscapeDataString(roadPath));
         Add("device",devicePoint);
         Add("rider",rider);
         Add("prior",previousRider);
@@ -29,7 +39,8 @@ internal static class BookingMap
         if(zones!=null)foreach(var zone in zones.OfType<JsonNode>().Take(100))
             parts.Add(FormattableString.Invariant($"zone={zone.Num("lat")},{zone.Num("lng")},{zone.Num("count")}"));
         // Fragment coordinates stay on the device when loading the first-party map page.
-        var page = simulation ? "file:///android_asset/quetta-map.html" : address + "/map";
+        if (address.Length == 0) parts.Add("local=1");
+        var page = "file:///android_asset/quetta-map.html";
         var url = page + "#" + string.Join("&",parts);
         var web = new WebView { HeightRequest=240, FlowDirection=FlowDirection.LeftToRight };
 #if ANDROID
@@ -108,7 +119,7 @@ internal static class BookingMap
                             $"window.quettaSetSelected && window.quettaSetSelected({lat:R},{lng:R},true)"));
                 }
                 full.Add(Create(simulation,address,pickup,destination,picked==null?null:Choose,zones,rider,true,
-                    selectedPoint: selectedPoint,feed:feed,vehicle:vehicle,roadPath:roadPath,devicePoint:devicePoint),0,1);
+                    selectedPoint: selectedPoint,feed:feed,vehicle:vehicle,roadPath:roadPath,devicePoint:devicePoint,searching:searching,riderLabel:riderLabel),0,1);
                 if(picked==null && pickup!=null && destination!=null)
                     full.Add(RouteSheet(urdu,pickup,destination),0,2);
                 if(feed!=null){

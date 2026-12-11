@@ -30,12 +30,13 @@ const rideTracking = (() => {
         const button=document.getElementById('followRider');
         if(!button || !mapMotion.options.has('track'))return;
         const ur=mapMotion.options.get('lang')==='ur';
-        let following=false,last=null,frame=0,timer,sequence=-1,heading=null;
+        let following=true,last=null,frame=0,timer,sequence=-1,heading=null;
         function label(){
             button.textContent=following?(ur?'پیروی روکیں':'Stop following'):(ur?'رائیڈر کی پیروی':'Follow rider');
             button.setAttribute('aria-pressed',String(following));
         }
         button.onclick=()=>{following=!following;label();if(following&&last)center(last);};
+        window.quettaFollow=on=>{following=!!on;label();if(following&&last)center(last);};
         window.quettaManualCamera=()=>{following=false;label();};
         window.quettaTrack=(version,fix)=>{
             if(version<sequence)return;

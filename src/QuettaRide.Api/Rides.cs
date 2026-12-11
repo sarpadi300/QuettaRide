@@ -400,15 +400,48 @@ public sealed partial class Rides(RideDb db,IRoutes routes,IConfiguration cfg,ID
                 var prior=await db.Set<Cash>().SingleOrDefaultAsync(x=>x.TripId==t.Id);
                 if(prior!=null){if(prior.Collected!=req.Amount)throw new RuleError("A different amount was already recorded.");break;}
                 var q=(await db.Set<Quote>().FindAsync(t.QuoteId))!;
-                if(req.Amount!=q.Fare && (t.CustomerChooses || (FareBasis.Read(q)?.CustomerAdjustmentPaisa??0)!=0))
-                    throw new RuleError("Record the exact fare agreed with the customer. Report a collection discrepancy to support.",400);
+                long credit=await WalletShare(t,q);
+                long cashDue=q.Fare-credit;
+                bool exactFare=t.CustomerChooses || (FareBasis.Read(q)?.CustomerAdjustmentPaisa??0)!=0 || credit>0;
+                if(exactFare && req.Amount!=cashDue)
+                    throw new RuleError(credit>0
+                        ? "Wallet credit covers part of this fare. Collect the remaining cash: "+Rules.Pkr(cashDue)+"."
+                        : "Record the exact fare agreed with the customer. Report a collection discrepancy to support.",400);
                 if(q.ServiceType is ("Parcel" or "Shop") && req.Amount>q.Fare)
                     throw new RuleError("Record only the delivery fare here. Goods cash is already recorded separately.",400);
-                db.Add(new Cash{TripId=t.Id,RiderId=actor,Operation=op,Expected=q.Fare,Collected=req.Amount.Value,Commission=q.Commission,Created=Now});Event(t,"CashRecorded",Rules.Pkr(req.Amount.Value),actor);break;
+                if(credit>=q.Fare)
+                {
+                    string id=t.Id.ToString("N");
+                    db.Add(new WalletEntry{AccountId=t.CustomerId,TripId=t.Id,Kind="Fare",State="Posted",Amount=-q.Fare,Operation="trip-credit:"+id+":c",Reference="Ride credit"});
+                    db.Add(new WalletEntry{AccountId=actor,TripId=t.Id,Kind="Earning",State="Posted",Amount=q.Fare-q.Commission,Operation="trip-credit:"+id+":r",Reference="Ride credit"});
+                    Event(t,"WalletPayment",Rules.Pkr(q.Fare),actor);
+                    break;
+                }
+                if(credit>0)ApplyWalletShare(t,credit);
+                db.Add(new Cash{TripId=t.Id,RiderId=actor,Operation=op,Expected=cashDue,Collected=req.Amount.Value,Commission=q.Commission,Created=Now});Event(t,"CashRecorded",Rules.Pkr(req.Amount.Value),actor);break;
             default:throw new RuleError("This action is unavailable in the current trip state.");
         }
         return Results.Ok(new{t.Id,t.State});
     }
+    async Task<long> WalletShare(Trip t, Quote q)
+    {
+        if (t.CompanyId.HasValue || q.Fare <= 0) return 0;
+        if ((await db.Set<TripArrangement>().FindAsync(t.Id))?.PaymentChoice is { } choice && choice != "Cash") return 0;
+        if (await db.Set<TripPaymentTerms>().FindAsync(t.Id) != null) return 0;
+        if (await db.Set<WalletEntry>().AnyAsync(x => x.TripId == t.Id && x.Kind == "Fare")) return 0;
+        if (await db.Set<Cash>().AnyAsync(x => x.TripId == t.Id)) return 0;
+        long available = await Wallet.Available(db, t.CustomerId);
+        return available <= 0 ? 0 : Math.Min(available, q.Fare);
+    }
+
+    void ApplyWalletShare(Trip t, long credit)
+    {
+        string id = t.Id.ToString("N");
+        db.Add(new WalletEntry { AccountId = t.CustomerId, TripId = t.Id, Kind = "Fare", State = "Posted", Amount = -credit, Operation = "trip-credit:" + id + ":c", Reference = "Ride credit" });
+        db.Add(new WalletEntry { AccountId = t.RiderId!.Value, TripId = t.Id, Kind = "Earning", State = "Posted", Amount = credit, Operation = "trip-credit:" + id + ":r", Reference = "Ride credit" });
+        Event(t, "WalletCredit", Rules.Pkr(credit), t.RiderId.Value);
+    }
+
     public async Task<object> View(Trip t,Guid viewer)
     {
         var q=(await db.Set<Quote>().FindAsync(t.QuoteId))!;
@@ -417,11 +450,23 @@ public sealed partial class Rides(RideDb db,IRoutes routes,IConfiguration cfg,ID
         var bike=partner==null?null:await db.Set<Rider>().SingleAsync(x=>x.AccountId==partner.Id);
         var pos=partner==null||!Rules.Assigned(t.State)?null:await db.Set<Position>().SingleOrDefaultAsync(x=>x.RiderId==partner.Id);
         var cash=await db.Set<Cash>().SingleOrDefaultAsync(x=>x.TripId==t.Id);
-        var walletPaid=t.State=="Completed" && await db.Set<WalletEntry>().AnyAsync(x=>x.TripId==t.Id && x.Kind=="Fare");
+        var walletPaid=t.State=="Completed" && cash==null && await db.Set<WalletEntry>().AnyAsync(x=>x.TripId==t.Id && x.Kind=="Fare");
         var photo=partner==null||!Rules.Assigned(t.State)?null:await db.Set<Document>().Where(d=>d.RiderId==partner.Id&&d.Kind=="photo"&&d.Status=="Approved").OrderByDescending(d=>d.Created).Select(d=>(Guid?)d.Id).FirstOrDefaultAsync();
         var parcel=ParcelFlow.View(await db.Set<Parcel>().FindAsync(t.Id),t,viewer,deliveryCodes);
         var agreement=await db.Set<TripArrangement>().FindAsync(t.Id);
         var terms=await db.Set<TripPaymentTerms>().FindAsync(t.Id);
+        long walletCredit=0,cashDue=q.Fare;
+        if(!walletPaid && cash==null && terms==null && !t.CompanyId.HasValue && (agreement?.PaymentChoice??"Cash")=="Cash" && t.State is not ("Cancelled" or "NoRiderFound"))
+        {
+            walletCredit=await WalletShare(t,q);
+            cashDue=q.Fare-walletCredit;
+        }
+        double riderStars=0;
+        if(partner!=null)
+            riderStars=await db.Set<Rating>().Where(r=>db.Set<Trip>().Any(x=>x.Id==r.TripId && x.RiderId==partner.Id)).Select(r=>(double?)r.Stars).AverageAsync()??0;
+        bool rated=t.State=="Completed" && (viewer==t.CustomerId
+            ? await db.Set<Rating>().AnyAsync(r=>r.TripId==t.Id)
+            : await db.Set<CustomerRating>().AnyAsync(r=>r.TripId==t.Id));
         bool activeContact=Rules.Assigned(t.State);
         int viewers = t.State=="Searching" && viewer==t.CustomerId
             ? await db.Set<Offer>().CountAsync(o => o.TripId==t.Id && (o.State=="Pending" || o.State=="Seen"))
@@ -431,7 +476,7 @@ public sealed partial class Rides(RideDb db,IRoutes routes,IConfiguration cfg,ID
           manualPayment=terms==null?null:new{terms.Method,terms.Ready,receiver=t.State=="InProgress"&&terms.Ready?terms.Receiver:null},
           passengerName=(activeContact||viewer==t.CustomerId)?agreement?.PassengerName:null,
           passengerPhone=activeContact?agreement?.PassengerPhone:null,
-          t.Id,t.State,t.CustomerChooses,t.Created,t.Completed,t.Note,quote=QuoteView(q,approach.Preview(q.Id)),t.PickupDeadline,partner=partner?.Name,plate=bike?.Plate,photo,parcel,
+          t.Id,t.State,t.CustomerChooses,t.Created,t.Completed,t.Note,quote=QuoteView(q,approach.Preview(q.Id)),t.PickupDeadline,partner=partner?.Name,plate=bike?.Plate,vehicle=bike?.VehicleType??"",riderStars,photo,parcel,rated,walletCredit,cashDue,
           approach=t is {State:"Assigned",RiderId:Guid rider}?await approach.For(rider,q):null,
           contact=Rules.Assigned(t.State)?(t.CustomerId==viewer?partner?.Phone:customer?.Phone):null,
           pin=t.CustomerId==viewer&&t.PinCipher!=null&&t.PinExpiry>Now?pins.Unprotect(t.PinCipher):null,

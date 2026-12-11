@@ -7,8 +7,12 @@ public class MobileApp:Application
 #if ANDROID
         Microsoft.Maui.Handlers.EntryHandler.Mapper.AppendToMapping("GlassEntry", (handler, _) =>
         {
-            handler.PlatformView.BackgroundTintList = Android.Content.Res.ColorStateList.ValueOf(Android.Graphics.Color.Transparent);
-            handler.PlatformView.Background = null;
+            try
+            {
+                handler.PlatformView.BackgroundTintList = Android.Content.Res.ColorStateList.ValueOf(Android.Graphics.Color.Transparent);
+                handler.PlatformView.Background = null;
+            }
+            catch (Exception) { }
         });
 #endif
         return MauiApp.CreateBuilder().UseMauiApp<MobileApp>().Build();

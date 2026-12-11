@@ -53,7 +53,8 @@ public partial class Home
         heading.LineHeight = 1.12;
         heading.Margin = new Thickness(0, 0, 0, 3);
         SemanticProperties.SetHeadingLevel(heading, SemanticHeadingLevel.Level1);
-        bool bare = !Partner && view is "home" or "search" or "quote" or "bookings" or "stops";
+        bool auth = view is "login" or "signup" or "recovery" or "reset" or "code" or "accountdetails" or "smslogin";
+        bool bare = auth || (!Partner && view is "home" or "search" or "quote" or "bookings" or "stops");
         if (!bare) Body.Add(heading);
         MenuButton.IsVisible=api.LoggedIn && view is not ("accountdetails" or "loading");
         Drawer.IsVisible=false;

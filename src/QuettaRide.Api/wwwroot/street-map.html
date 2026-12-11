@@ -18,18 +18,21 @@ html{color-scheme:light}#map{background-color:#e7eaee;background-image:linear-gr
 nav{gap:0;border:1px solid #95a2b6;border-radius:13px;overflow:hidden;box-shadow:0 2px 8px #14352825}nav button{border:0;border-radius:0;height:44px;min-width:44px}nav button+button{border-left:1px solid #d5dae2}button:focus-visible{outline:2px solid #23406b;outline-offset:-3px}
 #lineKey{position:absolute;left:6px;bottom:3px;padding:3px 6px;border-radius:5px;background:#fffffff0;color:#28364b;font:11px system-ui}#lineKey:before{content:"";display:inline-block;vertical-align:middle;width:16px;border-top:2px dashed #344e74;margin-inline-end:4px}
 footer{border-radius:5px 0 0 0}#notice{border-radius:6px;bottom:22px;max-width:80%}
+#recenter{position:absolute;top:14px;right:12px;z-index:6;height:40px;min-width:0;padding:0 14px;border:0;border-radius:20px;background:#fff;color:#16A34A;font:700 13px system-ui;box-shadow:0 2px 10px #0002}
+.vehicleMark{width:34px;height:34px;display:block}
 </style><link rel="stylesheet" href="map-picker.css">
 <div id="map" role="region" aria-label="Street map" tabindex="0"><div id="scene"><div id="tiles"></div><svg id="boundaries" aria-hidden="true" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none"></svg><svg id="guide" aria-hidden="true"><line id="guideLine" stroke="#354f75" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="5 7"/></svg><div id="markers"></div></div></div>
 <nav><button id="minus" aria-label="Zoom out">−</button><button id="plus" aria-label="Zoom in">+</button><button id="fit">Fit</button></nav>
 <span id="aim" aria-hidden="true" hidden></span><button id="centerPin" hidden></button>
 <span id="notice" role="status" hidden></span><footer>© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a></footer>
-<button id="followRider" hidden></button><span id="lineKey" hidden></span><script src="map-motion.js"></script><script src="ride-tracking.js"></script><script src="zone-shapes.js"></script>
+<button id="recenter" type="button">Recenter</button><button id="followRider" hidden></button><span id="lineKey" hidden></span><script src="map-motion.js"></script><script src="ride-tracking.js"></script><script src="zone-shapes.js"></script>
 <script>
 'use strict';
 const map=document.getElementById('map'), tiles=document.getElementById('tiles'), marks=document.getElementById('markers'), notice=document.getElementById('notice');
 const args=new URLSearchParams(location.hash.slice(1)), ur=args.get('lang')==='ur', tr=(en,urdu)=>ur?urdu:en;
 const plus=document.getElementById('plus'),minus=document.getElementById('minus'),fitButton=document.getElementById('fit');
 fitButton.textContent=tr('Fit','مرکز');plus.ariaLabel=tr('Zoom in','بڑا کریں');minus.ariaLabel=tr('Zoom out','چھوٹا کریں');
+if(args.get('full')==='1')document.querySelector('nav').style.display='none';
 const pins=[], visibleTiles=new Map(), touches=new Map(), limit=(n,a,b)=>Math.max(a,Math.min(b,n));
 let z=14,cx,cy,gesture=null,selected=null;
 let manualCamera=false;
@@ -49,7 +52,37 @@ for(const [key,label,kind] of [['pick',tr('Pickup','پک اپ'),''],['drop',tr('
  const p=mapMotion.point(key);if(p){points[key]=add(p.lat,p.lng,label,kind+(key==='rider'&&args.has('stale')?' stale':''));if(mapMotion.entrance)land(points[key]);}}
 for(const zone of args.getAll('zone').slice(0,100)){const [lat,lng,count]=zone.split(',').map(Number);if(Number.isInteger(count)&&count>0)add(lat,lng,String(count),'zone');}
 const hasGuide=!!(points.pick && points.drop && (points.pick.xy[0]!==points.drop.xy[0] || points.pick.xy[1]!==points.drop.xy[1]));
-guide.style.display=hasGuide?'':'none';lineKey.hidden=!hasGuide;lineKey.textContent=tr('Direct line','براہ راست فاصلہ');
+const roadPts=rideTracking.roadPath(args.get('road')||'');
+const roadLine=roadPts.length>1?document.createElementNS('http://www.w3.org/2000/svg','polyline'):null;
+const roadShade=roadPts.length>1?document.createElementNS('http://www.w3.org/2000/svg','polyline'):null;
+if(roadLine){
+ roadShade.setAttribute('fill','none');roadShade.setAttribute('stroke','#bbf7d0');roadShade.setAttribute('stroke-width','10');roadShade.setAttribute('stroke-linecap','round');roadShade.setAttribute('stroke-linejoin','round');
+ roadLine.setAttribute('fill','none');roadLine.setAttribute('stroke','#16A34A');roadLine.setAttribute('stroke-width','5');roadLine.setAttribute('stroke-linecap','round');roadLine.setAttribute('stroke-linejoin','round');
+ const ns='http://www.w3.org/2000/svg',defs=document.createElementNS(ns,'defs'),marker=document.createElementNS(ns,'marker');
+ marker.id='roadArrow';marker.setAttribute('viewBox','0 0 10 10');marker.setAttribute('refX','5');marker.setAttribute('refY','5');marker.setAttribute('markerWidth','7');marker.setAttribute('markerHeight','7');marker.setAttribute('orient','auto');
+ const head=document.createElementNS(ns,'path');head.setAttribute('d','M 0 1 L 10 5 L 0 9 z');head.setAttribute('fill','#14532d');marker.append(head);defs.append(marker);
+ const roadArrows=document.createElementNS(ns,'polyline');
+ roadArrows.setAttribute('fill','none');roadArrows.setAttribute('stroke','none');roadArrows.setAttribute('marker-mid','url(#roadArrow)');
+ guide.append(defs,roadShade,roadLine,roadArrows);guideLine.style.display='none';
+ window.quettaRoadArrows=roadArrows;
+}
+guide.style.display=(hasGuide||roadLine)?'':'none';
+lineKey.hidden=!(hasGuide&&!roadLine);lineKey.textContent=tr('Direct line','براہ راست فاصلہ');
+const rings=[];
+function pulseRings(anchor){
+ if(args.get('search')!=='1'||!anchor)return;
+ const ns='http://www.w3.org/2000/svg';
+ [26,52,82].forEach((radius,i)=>{
+  const ring=document.createElementNS(ns,'circle');
+  ring.setAttribute('r',radius);ring.setAttribute('fill','rgba(34,197,94,.18)');ring.setAttribute('stroke','#16A34A');ring.setAttribute('stroke-width','2');
+  ring.style.transformBox='fill-box';ring.style.transformOrigin='center';
+  guide.append(ring);rings.push(ring);
+  ring.animate([{transform:'scale(.28)',opacity:.72},{transform:'scale(1)',opacity:.08}],{duration:1700,iterations:Infinity,delay:i*420,easing:'ease-out'});
+ });
+}
+const recenter=document.getElementById('recenter');
+recenter.textContent=tr('Recenter','مرکز');
+recenter.onclick=()=>{manualCamera=false;window.quettaFollow?.(true);glide(fit);};
 if(hasGuide && mapMotion.entrance && mapMotion.enabled())guide.animate([{opacity:0},{opacity:1}],{duration:440});
 function glide(change){
  camera?.cancel();const old={cx,cy,z};change();
@@ -58,7 +91,7 @@ function glide(change){
  const near=scale>=.5&&scale<=2&&Math.hypot(dx,dy)<Math.max(map.clientWidth,map.clientHeight);
  camera=scene.animate(near?[{transform:`translate(${dx}px,${dy}px) scale(${scale})`},{transform:'none'}]:[{opacity:.6},{opacity:1}],{duration:210,easing:'cubic-bezier(.2,.8,.25,1)'});
 }
-function fit(){const pts=pins.map(p=>p.xy);if(args.has('editor'))for(const p of zoneShapes.fitPoints())pts.push(project(p.lat,p.lng));if(!pts.length)pts.push(project(30.194,67.009));
+function fit(){const pts=pins.map(p=>p.xy);for(const p of roadPts)pts.push(project(p.lat,p.lng));if(args.has('editor'))for(const p of zoneShapes.fitPoints())pts.push(project(p.lat,p.lng));if(!pts.length)pts.push(project(30.194,67.009));
  const xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]),dx=Math.max(...xs)-Math.min(...xs),dy=Math.max(...ys)-Math.min(...ys);
  cx=Math.min(...xs)+dx/2;cy=Math.min(...ys)+dy/2;
  z=limit(Math.floor(Math.log2(Math.min(Math.max(30,map.clientWidth-110)/(256*(dx||1e-8)),Math.max(30,map.clientHeight-80)/(256*(dy||1e-8))))),2,pts.length===1?14:16);draw();}
@@ -78,7 +111,18 @@ function draw(){const w=map.clientWidth,h=map.clientHeight,n=2**z,size=256*n;
    points.pick.badge.textContent=tight?'A':points.pick.label;points.drop.badge.textContent=tight?'B':points.drop.label;
    points.pick.badge.style.bottom=tight?'27px':'6px';points.drop.badge.style.bottom='6px';
  }
- if(hasGuide){for(const [pin,idx] of [[points.pick,1],[points.drop,2]]){guideLine.setAttribute('x'+idx,pin.xy[0]*size-left);guideLine.setAttribute('y'+idx,pin.xy[1]*size-top);}}
+ if(hasGuide && !roadLine){for(const [pin,idx] of [[points.pick,1],[points.drop,2]]){guideLine.setAttribute('x'+idx,pin.xy[0]*size-left);guideLine.setAttribute('y'+idx,pin.xy[1]*size-top);}}
+ if(roadLine){
+  const pts=roadPts.map(p=>{const xy=project(p.lat,p.lng);return (xy[0]*size-left)+','+(xy[1]*size-top);}).join(' ');
+  roadLine.setAttribute('points',pts);roadShade.setAttribute('points',pts);
+  const arrows=window.quettaRoadArrows;if(arrows){
+    const marks=[];let last=null;
+    for(const p of roadPts){const xy=project(p.lat,p.lng);const x=xy[0]*size-left,y=xy[1]*size-top;if(!last||Math.hypot(x-last[0],y-last[1])>110){marks.push(x+','+y);last=[x,y];}}
+    arrows.setAttribute('points',marks.join(' '));
+  }
+ }
+ const ringAt=(args.get('search')==='1'?points.device||points.pick:points.pick||points.device);
+ if(ringAt)for(const ring of rings){ring.setAttribute('cx',ringAt.xy[0]*size-left);ring.setAttribute('cy',ringAt.xy[1]*size-top);}
  zoneShapes.draw(size,left,top,project); status();}
 function zoom(d,x=map.clientWidth/2,y=map.clientHeight/2){const old=256*2**z;z=limit(z+d,2,19);const diff=1/old-1/(256*2**z);cx+=(x-map.clientWidth/2)*diff;cy+=(y-map.clientHeight/2)*diff;draw();}
 function adjustZoom(delta,x,y){window.quettaManualCamera?.();manualCamera=true;glide(()=>zoom(delta,x,y));}
@@ -130,7 +174,9 @@ if(!args.has('track'))mapMotion.rider(mapMotion.point('rider'),p=>{
 });
 
 const device=mapMotion.point('device');
-if(device){add(device.lat,device.lng,tr('Device GPS','فون کا مقام'),'device');fit();}
+if(device){points.device=add(device.lat,device.lng,tr('Device GPS','فون کا مقام'),'device');fit();}
+pulseRings(points.device||points.pick);
+if(rings.length)draw();
 let vehicleIcon,vehicleText;
 rideTracking.bind((p,stale,heading)=>{
  const marker=points.rider ||= add(p.lat,p.lng,'','rider');
@@ -145,8 +191,8 @@ rideTracking.bind((p,stale,heading)=>{
      vehicleIcon.append(path);marker.badge.append(vehicleIcon);
    }
  }
- vehicleText.textContent=stale?tr('Last seen','آخری مقام'):tr('Rider','رائیڈر');
- if(vehicleIcon)vehicleIcon.style.transform='rotate('+(heading??0)+'deg)';
+ vehicleText.textContent=args.get('who')||(stale?tr('Last seen','آخری مقام'):tr('Rider','رائیڈر'));
+ if(vehicleIcon){vehicleIcon.style.transform='rotate('+(heading??0)+'deg)';marker.badge.style.background='#fff';marker.badge.style.color='#166534';}
  marker.xy=project(p.lat,p.lng);const size=256*2**z;
  marker.el.style.left=((marker.xy[0]-cx)*size+map.clientWidth/2)+'px';
  marker.el.style.top=((marker.xy[1]-cy)*size+map.clientHeight/2)+'px';

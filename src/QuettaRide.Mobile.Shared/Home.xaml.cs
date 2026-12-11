@@ -213,6 +213,7 @@ public partial class Home : ContentPage
                 case "earnings": await Earnings(); break;
                 case "training": await Training(true); break;
                 case "detail": await Details(detailId); break;
+                case "chat": await OpenChat(chatId); break;
                 default: if (api.LoggedIn) await Dashboard(); else Login(); break;
             }
             if (screen == prior && fields.Count == drafts.Length)

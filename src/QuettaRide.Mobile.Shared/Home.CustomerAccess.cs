@@ -289,9 +289,8 @@ public partial class Home
         row.Add(entry, 2, 0);
         box = new Border
         {
-            Content = row, BackgroundColor = Color.FromRgba(255, 255, 255, 0.78),
-            Stroke = Color.FromRgba(255, 255, 255, 0.95), StrokeThickness = 1,
-            StrokeShape = new RoundRectangle { CornerRadius = 22 }
+            Content = row, BackgroundColor = Colors.White,
+            Stroke = C("#E5E7EB"), StrokeThickness = 1
         };
         fields.Add(entry);
         return entry;

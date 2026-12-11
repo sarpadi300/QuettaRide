@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Microsoft.Maui.Controls.Shapes;
 
 namespace QuettaRide.Mobile;
 public partial class Home
@@ -26,26 +27,115 @@ public partial class Home
         }
     }
 
-    void RatingForm(string id)
+    void FeedbackPopup(JsonNode ride)
     {
-        Section(Partner?L("Rate the customer","صارف کی درجہ بندی"):L("Rate this ride","سفر کی درجہ بندی"));
-        int stars=0;
-        var row=new Grid{ColumnSpacing=2};
-        var choices=new List<Button>();
-        for(int i=1;i<=5;i++){
-            int value=i;row.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
-            var b=new Button{Text="☆",FontSize=29,MinimumHeightRequest=48,MinimumWidthRequest=0,Padding=0,BackgroundColor=Colors.Transparent};
-            b.SetAppThemeColor(Microsoft.Maui.Controls.Button.TextColorProperty,C("#865514"),C("#F4CD80"));
-            SemanticProperties.SetDescription(b,value+" "+L("stars","ستارے"));
-            b.Clicked+=(_,_)=>{stars=value;for(int k=0;k<choices.Count;k++)choices[k].Text=k<stars?"★":"☆";};choices.Add(b);row.Add(b,i-1);
+        string id = ride.Str("id");
+        if (Preferences.Get("skip-rate-" + id, false)) return;
+        int stars = 0;
+        var picked = new HashSet<string>();
+        var dim = new Grid { BackgroundColor = Color.FromRgba(15, 23, 42, 0.55) };
+        void ClosePopup()
+        {
+            Preferences.Set("skip-rate-" + id, true);
+            Stage.Clear();
+            Stage.IsVisible = false;
+            Stage.BackgroundColor = Colors.Transparent;
         }
-        Body.Add(row);
-        var comment=Field(L("Feedback (optional)","رائے (اختیاری)"));comment.MaxLength=500;
-        Button(L("Save feedback","رائے محفوظ کریں"),async()=>{
-            if(stars==0)throw new InvalidOperationException(L("Select a star rating.","ستاروں سے درجہ بندی منتخب کریں۔"));
-            await api.Call((Partner?"partner":"customer")+"/trips/"+id+"/rating",new{stars,message=comment.Text?.Trim()??""});
-            RideAudio.Play(RideCue.Confirm);Feedback(L("Feedback saved.","رائے محفوظ ہوگئی۔"));
-        },true);
+        var close = new Button { Text = "✕", BackgroundColor = Colors.Transparent, TextColor = C("#6B7280"), WidthRequest = 36, HeightRequest = 36, HorizontalOptions = LayoutOptions.End, Padding = 0 };
+        close.Clicked += (_, _) => { ClosePopup(); _ = Run(() => Dashboard()); };
+        var starRow = new HorizontalStackLayout { HorizontalOptions = LayoutOptions.Center, Spacing = 6 };
+        var starButtons = new List<Button>();
+        for (int i = 1; i <= 5; i++)
+        {
+            int value = i;
+            var star = new Button { Text = "☆", FontSize = 32, BackgroundColor = Colors.Transparent, TextColor = C("#D1D5DB"), Padding = 0, WidthRequest = 42, HeightRequest = 42 };
+            star.Clicked += (_, _) =>
+            {
+                stars = value;
+                for (int k = 0; k < starButtons.Count; k++)
+                {
+                    starButtons[k].Text = k < stars ? "★" : "☆";
+                    starButtons[k].TextColor = k < stars ? C("#F5B301") : C("#D1D5DB");
+                }
+            };
+            starButtons.Add(star);
+            starRow.Add(star);
+        }
+        var chips = new FlexLayout { Wrap = FlexWrap.Wrap, JustifyContent = FlexJustify.Center, AlignItems = FlexAlignItems.Center };
+        void Chip(string english, string urdu, bool bad)
+        {
+            bool on = false;
+            var chip = new Button
+            {
+                Text = L(english, urdu), TextTransform = TextTransform.None, FontSize = 13, CornerRadius = 16,
+                Padding = new Thickness(12, 4), Margin = new Thickness(4), HeightRequest = 34,
+                BackgroundColor = bad ? C("#FEF2F2") : C("#ECFDF5"), TextColor = bad ? C("#B91C1C") : C("#166534")
+            };
+            chip.Clicked += (_, _) =>
+            {
+                on = !on;
+                if (on) picked.Add(english); else picked.Remove(english);
+                chip.BackgroundColor = on ? (bad ? C("#FECACA") : C("#86EFAC")) : (bad ? C("#FEF2F2") : C("#ECFDF5"));
+            };
+            chips.Add(chip);
+        }
+        Chip("Good", "اچھا", false);
+        Chip("Polite", "مہذب", false);
+        Chip("Careful driving", "احتیاط سے چلانا", false);
+        Chip("Decent", "باوقار", false);
+        Chip("Satisfied", "مطمئن", false);
+        Chip("Bad", "برا", true);
+        Chip("Uncareful", "لاپرواہ", true);
+        Chip("Overspeed", "تیز رفتاری", true);
+        var comment = new Editor { Placeholder = L("Write an optional comment...", "اختیاری رائے لکھیں..."), HeightRequest = 80, MaxLength = 400, BackgroundColor = C("#F9FAFB") };
+        var skip = new Button { Text = L("Skip", "چھوڑیں"), BackgroundColor = C("#E5E7EB"), TextColor = C("#374151"), CornerRadius = 10, TextTransform = TextTransform.None };
+        var submit = new Button { Text = L("Submit Feedback", "رائے بھیجیں"), BackgroundColor = C("#16A34A"), TextColor = Colors.White, CornerRadius = 10, FontAttributes = FontAttributes.Bold, TextTransform = TextTransform.None };
+        skip.Clicked += (_, _) => { ClosePopup(); _ = Run(() => Dashboard()); };
+        submit.Clicked += (_, _) => _ = Run(async () =>
+        {
+            int score = stars;
+            if (score == 0) score = picked.Any(word => word is "Bad" or "Uncareful" or "Overspeed") ? 2 : picked.Count > 0 ? 5 : 0;
+            if (score == 0) throw new InvalidOperationException(L("Select a star or a word.", "ستارہ یا لفظ منتخب کریں۔"));
+            var note = string.Join(", ", picked);
+            if (!string.IsNullOrWhiteSpace(comment.Text)) note = (note.Length > 0 ? note + ". " : "") + comment.Text.Trim();
+            if (note.Length > 500) note = note[..500];
+            await api.Call((Partner ? "partner" : "customer") + "/trips/" + id + "/rating", new { stars = score, message = note });
+            Preferences.Set("skip-rate-" + id, true);
+            RideAudio.Play(RideCue.Confirm);
+            ClosePopup();
+            await Dashboard();
+        });
+        var buttons = new Grid { ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Star) }, ColumnSpacing = 10 };
+        buttons.Add(skip);
+        buttons.Add(submit, 1, 0);
+        long fare = (long)ride["quote"].Num("fare");
+        string paid = ride["walletPaid"]?.GetValue<bool>() == true ? L("Paid wallet", "والیٹ") : L("Paid Cash", "نقد");
+        var card = new Border
+        {
+            Content = new VerticalStackLayout
+            {
+                Spacing = 10, Padding = new Thickness(16, 12, 16, 16),
+                Children =
+                {
+                    close,
+                    new Label { Text = "✓", FontSize = 28, TextColor = C("#16A34A"), HorizontalTextAlignment = TextAlignment.Center },
+                    new Label { Text = L("Ride Completed!", "سفر مکمل!"), FontSize = 22, FontAttributes = FontAttributes.Bold, TextColor = C("#111827"), HorizontalTextAlignment = TextAlignment.Center },
+                    new Label { Text = "PKR " + Rupees(fare) + " · " + paid, FontSize = 13, TextColor = C("#166534"), HorizontalTextAlignment = TextAlignment.Center },
+                    starRow,
+                    new Label { Text = L("How was your ride?", "سفر کیسا رہا؟"), FontSize = 16, FontAttributes = FontAttributes.Bold, TextColor = C("#111827") },
+                    chips,
+                    comment,
+                    buttons
+                }
+            },
+            BackgroundColor = Colors.White, StrokeThickness = 0, Padding = 0, Margin = new Thickness(18, 0),
+            VerticalOptions = LayoutOptions.Center, StrokeShape = new RoundRectangle { CornerRadius = 22 }
+        };
+        dim.Add(card);
+        Stage.BackgroundColor = Colors.Transparent;
+        Stage.IsVisible = true;
+        Stage.Clear();
+        Stage.Add(dim);
     }
 
     Task Funding(string method,string id)
@@ -63,64 +153,140 @@ public partial class Home
     Button? chatSend;
     async Task OpenChat(string id)
     {
-        Start("chat",L("Ride chat","سفر کی چیٹ"));
-        if (Body.Count > 0) Body.RemoveAt(0);
-        if(chatId!=id){chatPendingText=chatOperation="";}
-        chatId=id;chatFingerprint="";
-        var bar = new Grid { ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto), new ColumnDefinition(GridLength.Auto) }, Margin = new Thickness(0, 0, 0, 8) };
-        var min = new Button { Text = "–", FontSize = 22, WidthRequest = 44, HeightRequest = 40, BackgroundColor = Colors.Transparent };
-        var close = new Button { Text = "✕", FontSize = 18, WidthRequest = 44, HeightRequest = 40, BackgroundColor = Colors.Transparent, TextColor = C("#EF4444") };
-        min.Clicked += (_, _) => { if (chatRows != null) chatRows.IsVisible = !chatRows.IsVisible; };
-        close.Clicked += (_, _) => _ = Run(() => Details(id));
-        bar.Add(new Label { Text = L("Ride chat", "سفر کی چیٹ"), FontSize = 22, FontAttributes = FontAttributes.Bold, VerticalOptions = LayoutOptions.Center });
-        bar.Add(min, 1, 0);
-        bar.Add(close, 2, 0);
-        Body.Insert(0, bar);
-        var phone = "";
-        try { phone = (await api.Call((Partner ? "partner" : "customer") + "/trips/" + id)).Str("contact"); } catch (Exception) { }
-        if (phone.Length > 0)
+        Start("chat", L("Ride chat", "سفر کی چیٹ"));
+        Glass(true);
+        if (chatId != id) { chatPendingText = chatOperation = ""; }
+        chatId = id;
+        chatFingerprint = "";
+        JsonNode? ride = null;
+        try { ride = await api.Call((Partner ? "partner" : "customer") + "/trips/" + id); } catch (Exception) { }
+        string phone = ride?.Str("contact") ?? "";
+        string name = Partner
+            ? (ride?.Str("passengerName") is { Length: > 0 } passenger ? passenger : L("Customer", "صارف"))
+            : (ride?.Str("partner") is { Length: > 0 } riderName ? riderName : L("Rider", "رائیڈر"));
+        var quote = ride?["quote"];
+        string fare = quote == null ? "" : "Rs. " + Rupees((long)quote.Num("fare"));
+        string where = quote?.Str("destination") ?? "";
+        string stars = ride != null && ride.Num("riderStars") > 0 ? ride.Num("riderStars").ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " ★" : "";
+        string vehicle = string.Join(" · ", new[] { ride?.Str("vehicle") ?? "", ride?.Str("plate") ?? "" }.Where(part => part.Length > 0));
+        var root = new Grid
         {
-            var calls = new Grid { ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Star) }, ColumnSpacing = 8 };
-            var dial = new Button { Text = L("Call", "کال"), BackgroundColor = C("#16A34A"), TextColor = Colors.White, CornerRadius = 12 };
-            var whats = new Button { Text = "WhatsApp", BackgroundColor = C("#25D366"), TextColor = Colors.White, CornerRadius = 12 };
-            dial.Clicked += (_, _) => _ = Run(() => Dial(phone));
-            whats.Clicked += (_, _) => _ = Run(async () =>
-            {
-                var digits = new string(phone.Where(char.IsDigit).ToArray());
-                if (!await Launcher.Default.TryOpenAsync(new Uri("https://wa.me/" + digits))) await Dial(phone);
-            });
-            calls.Add(dial);
-            calls.Add(whats, 1, 0);
-            Body.Insert(1, calls);
-        }
-        chatRows=new VerticalStackLayout{Spacing=8};Body.Add(chatRows);
-        chatInput=Field(L("Message","پیغام"),chatPendingText);chatInput.MaxLength=500;
-        chatInput.TextChanged+=(_,e)=>{var text=e.NewTextValue??"";if(text!=chatPendingText){chatOperation="";chatPendingText=text;}};
-        chatSend=Button(L("Send message","پیغام بھیجیں"),async()=>{
-            string message=chatPendingText.Trim();if(message.Length==0)return;
-            if(chatOperation=="")chatOperation=Guid.NewGuid().ToString();
-            await api.Call("trips/"+id+"/chat",new{operation=chatOperation,text=message});
-            chatInput.Text="";chatOperation=chatPendingText="";await RefreshChat();
+            RowDefinitions = { new RowDefinition(GridLength.Auto), new RowDefinition(GridLength.Auto), new RowDefinition(GridLength.Star), new RowDefinition(GridLength.Auto), new RowDefinition(GridLength.Auto) },
+            BackgroundColor = Colors.White
+        };
+        var head = new Grid
+        {
+            BackgroundColor = C("#128C4A"), Padding = new Thickness(8, 10, 12, 12), ColumnSpacing = 8,
+            ColumnDefinitions = { new ColumnDefinition(GridLength.Auto), new ColumnDefinition(GridLength.Auto), new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto), new ColumnDefinition(GridLength.Auto) }
+        };
+        var back = new Button { Text = "‹", TextColor = Colors.White, BackgroundColor = Colors.Transparent, FontSize = 28, WidthRequest = 40, Padding = 0 };
+        back.Clicked += (_, _) => _ = Run(() => Details(id));
+        var avatar = new Border
+        {
+            Content = new Label { Text = name.Length > 0 ? name[..1].ToUpperInvariant() : "Q", TextColor = C("#166534"), FontAttributes = FontAttributes.Bold, HorizontalTextAlignment = TextAlignment.Center, VerticalTextAlignment = TextAlignment.Center },
+            BackgroundColor = Colors.White, WidthRequest = 40, HeightRequest = 40, StrokeThickness = 0, StrokeShape = new RoundRectangle { CornerRadius = 20 }
+        };
+        var titles = new VerticalStackLayout { Spacing = 0, VerticalOptions = LayoutOptions.Center };
+        var title = new Label { Text = name, TextColor = Colors.White, FontAttributes = FontAttributes.Bold, FontSize = 16 };
+        titles.Add(stars.Length > 0 ? new Label { Text = name + "  " + stars, TextColor = Colors.White, FontAttributes = FontAttributes.Bold, FontSize = 16 } : title);
+        if (vehicle.Length > 0) titles.Add(new Label { Text = vehicle, TextColor = Color.FromRgba(255, 255, 255, 0.9), FontSize = 12 });
+        var call = new Button { Text = "☎", TextColor = C("#128C4A"), BackgroundColor = Colors.White, CornerRadius = 18, WidthRequest = 36, HeightRequest = 36, Padding = 0 };
+        var whats = new Button { Text = "W", TextColor = Colors.White, BackgroundColor = C("#25D366"), CornerRadius = 18, WidthRequest = 36, HeightRequest = 36, Padding = 0, FontAttributes = FontAttributes.Bold };
+        call.Clicked += (_, _) => { if (phone.Length > 0) _ = Run(() => Dial(phone)); };
+        whats.Clicked += (_, _) => _ = Run(async () =>
+        {
+            if (phone.Length == 0) return;
+            var digits = new string(phone.Where(char.IsDigit).ToArray());
+            if (!await Launcher.Default.TryOpenAsync(new Uri("https://wa.me/" + digits))) await Dial(phone);
         });
+        head.Add(back);
+        head.Add(avatar, 1, 0);
+        head.Add(titles, 2, 0);
+        head.Add(call, 3, 0);
+        head.Add(whats, 4, 0);
+        root.Add(head);
+        root.Add(new Label
+        {
+            Text = (fare.Length > 0 ? L("Trip Fare: ", "کرایہ: ") + fare : "") + (where.Length > 0 ? L("  ·  Heading to ", "  ·  روانہ ") + where : ""),
+            BackgroundColor = C("#DCFCE7"), TextColor = C("#166534"), Padding = new Thickness(14, 8), FontSize = 13
+        }, 0, 1);
+        chatRows = new VerticalStackLayout { Spacing = 8, Padding = new Thickness(12, 12) };
+        root.Add(new ScrollView { Content = chatRows }, 0, 2);
+        var quick = new HorizontalStackLayout { Spacing = 6, Padding = new Thickness(10, 4) };
+        async Task SendText(string message, bool typed)
+        {
+            message = message.Trim();
+            if (message.Length == 0) return;
+            string operation = typed ? (chatOperation.Length > 0 ? chatOperation : Guid.NewGuid().ToString()) : Guid.NewGuid().ToString();
+            await api.Call("trips/" + id + "/chat", new { operation, text = message });
+            if (typed && chatInput != null) chatInput.Text = "";
+            chatOperation = chatPendingText = "";
+            await RefreshChat();
+        }
+        foreach (var reply in new[] { L("I am here", "میں یہاں ہوں"), L("Where are you?", "آپ کہاں ہیں؟"), L("Please call me", "مجھے کال کریں"), L("5 mins away", "5 منٹ دور") })
+        {
+            string text = reply;
+            var chip = new Button
+            {
+                Text = text, TextTransform = TextTransform.None, FontSize = 12, TextColor = C("#166534"),
+                BackgroundColor = Colors.White, BorderColor = C("#86EFAC"), BorderWidth = 1, CornerRadius = 14,
+                Padding = new Thickness(10, 0), HeightRequest = 32
+            };
+            chip.Clicked += (_, _) => _ = Run(() => SendText(text, false));
+            quick.Add(chip);
+        }
+        root.Add(new ScrollView { Orientation = ScrollOrientation.Horizontal, Content = quick }, 0, 3);
+        chatInput = new Entry { Text = chatPendingText, Placeholder = L("Type a message...", "پیغام لکھیں..."), MaxLength = 500, BackgroundColor = Colors.White };
+        fields.Add(chatInput);
+        chatInput.TextChanged += (_, e) => { var text = e.NewTextValue ?? ""; if (text != chatPendingText) { chatOperation = ""; chatPendingText = text; } };
+        chatSend = new Button { Text = "➤", TextColor = Colors.White, BackgroundColor = C("#16A34A"), CornerRadius = 20, WidthRequest = 40, HeightRequest = 40, Padding = 0 };
+        chatSend.Clicked += (_, _) => _ = Run(() => SendText(chatPendingText, true));
+        var composer = new Grid
+        {
+            Padding = new Thickness(10, 6, 10, 12), ColumnSpacing = 8,
+            ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) }
+        };
+        composer.Add(new Border { Content = chatInput, Stroke = C("#E5E7EB"), StrokeThickness = 1, Padding = new Thickness(10, 0), BackgroundColor = Colors.White, StrokeShape = new RoundRectangle { CornerRadius = 18 } });
+        composer.Add(chatSend, 1, 0);
+        root.Add(composer, 0, 4);
+        Stage.Add(root);
         await RefreshChat();
     }
     async Task RefreshChat()
     {
-        string id=chatId;
-        var data=await api.Call("trips/"+id+"/chat");
-        if(screen!="chat" || chatId!=id || chatRows==null)return;
-        var signature=data.ToJsonString();if(signature==chatFingerprint)return;chatFingerprint=signature;
+        string id = chatId;
+        var data = await api.Call("trips/" + id + "/chat");
+        if (screen != "chat" || chatId != id || chatRows == null) return;
+        var signature = data.ToJsonString();
+        if (signature == chatFingerprint) return;
+        chatFingerprint = signature;
         chatRows.Clear();
-        var messages=data["messages"]!.AsArray();
-        if(messages.Count==0)chatRows.Add(Caption(L("No messages yet.","ابھی کوئی پیغام نہیں۔")));
-        foreach(var m in messages.OfType<JsonNode>()){
-            bool mine=m["mine"]?.GetValue<bool>()==true;
-            var stack=new VerticalStackLayout{Spacing=2};stack.Add(Copy(m.Str("text"),16));stack.Add(Caption(TripDate(m.Str("created"))));
-            var bubble=Panel(stack,10,14);bubble.HorizontalOptions=mine?LayoutOptions.End:LayoutOptions.Start;
-            if(mine)bubble.SetAppThemeColor(BackgroundColorProperty,C("#dae1ec"),C("#23344d"));chatRows.Add(bubble);
+        var messages = data["messages"]!.AsArray();
+        if (messages.Count == 0) chatRows.Add(new Label { Text = L("No messages yet.", "ابھی کوئی پیغام نہیں۔"), TextColor = C("#9CA3AF"), HorizontalTextAlignment = TextAlignment.Center });
+        foreach (var m in messages.OfType<JsonNode>())
+        {
+            bool mine = m["mine"]?.GetValue<bool>() == true;
+            var bubble = new Border
+            {
+                Padding = new Thickness(12, 8), StrokeThickness = 0, MaximumWidthRequest = 280,
+                HorizontalOptions = mine ? LayoutOptions.End : LayoutOptions.Start,
+                BackgroundColor = mine ? C("#22C55E") : C("#F3F4F6"),
+                StrokeShape = new RoundRectangle { CornerRadius = 16 },
+                Content = new VerticalStackLayout
+                {
+                    Spacing = 2,
+                    Children =
+                    {
+                        new Label { Text = m.Str("text"), TextColor = mine ? Colors.White : C("#111827"), FontSize = 15 },
+                        new Label { Text = TripDate(m.Str("created")), TextColor = mine ? Color.FromRgba(255, 255, 255, 0.85) : C("#6B7280"), FontSize = 11, HorizontalTextAlignment = mine ? TextAlignment.End : TextAlignment.Start }
+                    }
+                }
+            };
+            chatRows.Add(bubble);
         }
-        chatInput!.IsEnabled=chatSend!.IsEnabled=data["canSend"]!.GetValue<bool>();
-        if(!chatSend.IsEnabled)chatRows.Add(Caption(L("This ride has ended. Chat is closed.","سفر ختم ہو گیا ہے۔ چیٹ بند ہے۔")));
+        bool open = data["canSend"]!.GetValue<bool>();
+        chatInput!.IsEnabled = chatSend!.IsEnabled = open;
+        if (!open) chatRows.Add(new Label { Text = L("This ride has ended. Chat is closed.", "سفر ختم ہو گیا ہے۔ چیٹ بند ہے۔"), TextColor = C("#6B7280"), HorizontalTextAlignment = TextAlignment.Center });
     }
     Task ContactUs()
     {

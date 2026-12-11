@@ -58,8 +58,9 @@ internal static class MapPage
               }
               const road=rideTracking.roadPath(args.get('road'));
               if(road.length){
-                new google.maps.Polyline({map,path:road,clickable:false,strokeColor:'#fff9ec',strokeWeight:8,strokeOpacity:.9});
-                new google.maps.Polyline({map,path:road,clickable:false,strokeColor:'#193763',strokeWeight:5,strokeOpacity:1});
+                new google.maps.Polyline({map,path:road,clickable:false,strokeColor:'#bbf7d0',strokeWeight:10,strokeOpacity:.95});
+                new google.maps.Polyline({map,path:road,clickable:false,strokeColor:'#16A34A',strokeWeight:5,strokeOpacity:1,
+                  icons:[{icon:{path:google.maps.SymbolPath.FORWARD_CLOSED_ARROW,scale:3,strokeColor:'#166534'},offset:'80px',repeat:'140px'}]});
                 for(const p of road)include(p);
               }
               const device=point('device');

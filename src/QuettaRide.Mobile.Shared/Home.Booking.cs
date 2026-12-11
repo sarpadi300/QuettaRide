@@ -40,10 +40,17 @@ public partial class Home
             foreach (var pair in found) classEstimates[pair.Key] = pair.Value;
         }
         offeredFarePaisa=null;
+        await RefreshWallet();
         await LoadAvailability();
         companies=FeatureOn("Company")?await api.Call("customer/companies"):new JsonArray();billingCompanyId=null;
         bookingKey=Guid.NewGuid().ToString();
         ShowQuote();
+    }
+
+    async Task RefreshWallet()
+    {
+        try { walletPaisa = (long)(await api.Call("wallet")).Num("available"); }
+        catch (Exception) { walletPaisa = 0; }
     }
 
     Func<JsonNode, Task>? addressPicked;

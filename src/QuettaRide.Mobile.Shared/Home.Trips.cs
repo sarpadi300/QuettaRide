@@ -190,6 +190,11 @@ public partial class Home
             GlassSearch(ride);
             return;
         }
+        if (!Partner && state is "Assigned" or "Arrived" or "InProgress")
+        {
+            GlassLive(ride);
+            return;
+        }
         if (state is "InProgress" or "Completed" && ride["quote"] is JsonNode fareQuote && fareQuote.Str("serviceType") == "Ride")
             TripPaymentSummary(ride, fareQuote);
         if(state is "Cancelled" or "NoRiderFound"){
@@ -367,16 +372,33 @@ public partial class Home
             Card(Stat(L("Payment confirmed","ادائیگی کی تصدیق ہو گئی"),direct.Money("collected")),
                 Caption(PaymentLabel(manual.Str("method"))+" · "+TripDate(direct.Str("created"))));
         else if (ride["cash"] is JsonNode cash)
-            Card(Stat(L("Cash collected", "وصول شدہ نقدی"), cash.Money("collected")), Caption(TripDate(cash.Str("created"))));
+        {
+            long collected = (long)cash.Num("collected");
+            long fare = (long)ride["quote"].Num("fare");
+            string extra = collected < fare ? L("Credits used Rs. ", "کریڈٹ Rs. ") + ((fare - collected) / 100m).ToString("0.##") : TripDate(cash.Str("created"));
+            Card(Stat(L("Cash collected", "وصول شدہ نقدی"), "Rs. " + (collected / 100m).ToString("0.##")), Caption(extra));
+        }
         else if (Partner && ride.Str("paymentChoice") is {Length:>0} online && online!="Cash")
             Card(Stat(L("Online payment pending","آن لائن ادائیگی باقی ہے"),PaymentLabel(online)),Caption(L("No cash to collect.","نقد رقم وصول نہ کریں۔")));
         else if (Partner && agreedCustomerFare)
-            Button(L("Confirm cash received", "نقد وصولی کی تصدیق کریں") + " · " + ride["quote"].Money("fare"),
-                () => UpdateTrip(id, "cash", amount: (long)ride["quote"].Num("fare")));
+        {
+            long due = ride["cashDue"] == null ? (long)ride["quote"].Num("fare") : (long)ride.Num("cashDue");
+            long credit = (long)ride.Num("walletCredit");
+            if (credit > 0 && due <= 0)
+                Notice(L("Wallet credit covers this fare. No cash to collect.", "والیٹ کریڈٹ پورا کرایہ ادا کرتا ہے۔ نقد نہ لیں۔"));
+            else
+            {
+                if (credit > 0)
+                    Notice(L("Credits cover Rs. ", "کریڈٹ Rs. ") + (credit / 100m).ToString("0.##") + L(". Collect cash Rs. ", "۔ نقد وصول کریں Rs. ") + (due / 100m).ToString("0.##") + ".");
+                Button(L("Confirm cash received", "نقد وصولی کی تصدیق کریں") + " · " + "Rs. " + (due / 100m).ToString("0.##"),
+                    () => UpdateTrip(id, "cash", amount: due));
+            }
+        }
         else if (Partner)
         {
+            long due = ride["cashDue"] == null ? (long)ride["quote"].Num("fare") : (long)ride.Num("cashDue");
             var amount = Field(L("Cash received (PKR)", "وصول شدہ رقم (روپے)"),
-                (ride["quote"].Num("fare") / 100).ToString("0.##"), Keyboard.Numeric);
+                (due / 100m).ToString("0.##"), Keyboard.Numeric);
             Button(L("Record cash", "نقدی درج کریں"), async () =>
             {
                 if (!decimal.TryParse(amount.Text, NumberStyles.AllowDecimalPoint, CultureInfo.CurrentCulture, out decimal rupees)
@@ -392,20 +414,35 @@ public partial class Home
         }
         else
         {
+            long due = ride["cashDue"] == null ? (long)ride["quote"].Num("fare") : (long)ride.Num("cashDue");
+            long credit = (long)ride.Num("walletCredit");
             string source=ride.Str("paymentChoice");
             if(source is "JazzCash" or "Easypaisa" or "Bank")
                 Link(L("Fund wallet","والیٹ میں رقم جمع کریں"),PaymentLabel(source),()=>Funding(source,id));
-            Button(L("Use my credits", "میرے کریڈٹ استعمال کریں"), async () =>
-            {
-                if (!await DisplayAlertAsync(L("Pay fare", "کرایہ ادا کریں"),ride["quote"].Money("fare"),
-                    L("Pay", "ادا کریں"), L("Back", "واپس"))) return;
-                await api.Call("wallet/trips/" + id + "/pay", new { });
-                await Details(id);
-            },secondary:true);
+            if (credit > 0 && due > 0)
+                Notice(L("Rs. ", "Rs. ") + (credit / 100m).ToString("0.##") + L(" comes off your credits. Pay the rider Rs. ", " کریڈٹ سے کٹے گا۔ رائیڈر کو نقد دیں Rs. ") + (due / 100m).ToString("0.##") + ".");
+            else if (credit > 0 && due <= 0)
+                Button(L("Use my credits", "میرے کریڈٹ استعمال کریں"), async () =>
+                {
+                    if (!await DisplayAlertAsync(L("Pay fare", "کرایہ ادا کریں"), ride["quote"].Money("fare"),
+                        L("Pay", "ادا کریں"), L("Back", "واپس"))) return;
+                    await api.Call("wallet/trips/" + id + "/pay", new { });
+                    await Details(id);
+                }, secondary: true);
+            else
+                Button(L("Use my credits", "میرے کریڈٹ استعمال کریں"), async () =>
+                {
+                    if (!await DisplayAlertAsync(L("Pay fare", "کرایہ ادا کریں"),ride["quote"].Money("fare"),
+                        L("Pay", "ادا کریں"), L("Back", "واپس"))) return;
+                    await api.Call("wallet/trips/" + id + "/pay", new { });
+                    await Details(id);
+                },secondary:true);
+            if (credit <= 0 || due > 0)
               Notice(L("Awaiting payment confirmation", "ادائیگی کی تصدیق باقی ہے"));
         }
 
-        RatingForm(id);
+        if (ride["rated"]?.GetValue<bool>() != true)
+            FeedbackPopup(ride);
     }
 
     string TripDate(string raw)
