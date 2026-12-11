@@ -14,7 +14,7 @@ internal static class BookingMap
         bool urdu = Preferences.Get("urdu", false);
         var parts = new List<string> { picked == null ? "select=0" : "select=1", urdu ? "lang=ur" : "lang=en" };
         if (fullScreen) parts.Add("full=1");
-        if(feed!=null)parts.Add("track=1");
+        if(feed!=null){parts.Add("track=1");parts.Add("follow=1");}
         vehicle = vehicle switch
         {
             "Bike" or "Cargo" => "Bike",
