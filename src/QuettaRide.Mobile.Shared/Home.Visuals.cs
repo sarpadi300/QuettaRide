@@ -57,7 +57,7 @@ public partial class Home
 
     void WelcomeScene()
     {
-        var title = (Label)Body.Children[0];
+        if (Body.Children.Count == 0 || Body.Children[0] is not Label title) return;
         Body.Remove(title);
         title.TextColor = Colors.White;
         title.FontSize = 34;

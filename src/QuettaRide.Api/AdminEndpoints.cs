@@ -145,6 +145,38 @@ public static partial class AdminEndpoints
             return Results.Redirect("/admin/riders?q="+Uri.EscapeDataString(account.Name));
         });
         admin.MapGet("/doc/{id:guid}",async(Guid id,HttpContext ctx,RideDb db)=>{if(!StaffAccess.Has(ctx.User,"riders"))return Results.Forbid();var d=await db.Set<Document>().FindAsync(id)??throw new RuleError("Document missing.",404);return Results.File(Path.Combine(root,"documents",d.FileKey),d.ContentType);});
+        admin.MapPost("/people/riders/{id:guid}/upload", async (Guid id, HttpContext ctx, RideDb db) =>
+        {
+            if (!StaffAccess.Has(ctx.User, "riders")) return Results.Forbid();
+            if (await db.Set<Account>().FindAsync(id) is not { Role: "Partner" }) return Results.NotFound();
+            var form = await ctx.Request.ReadFormAsync();
+            var kind = form["kind"].ToString();
+            if (kind is not ("identity" or "licence" or "bike" or "photo")) throw new RuleError("Choose a document.", 400);
+            var file = form.Files.GetFile("file");
+            if (file == null || file.Length is < 12 or > 5_000_000) throw new RuleError("Use a JPEG or PNG under 5 MB.", 400);
+            var doc = new Document { RiderId = id, Kind = kind, FileKey = Guid.NewGuid().ToString("N"), ContentType = file.ContentType == "image/png" ? "image/png" : "image/jpeg", Created = DateTime.UtcNow, Status = "Pending" };
+            var dir = Directory.CreateDirectory(Path.Combine(root, "documents"));
+            await using (var stream = file.OpenReadStream())
+                await PrivateImages.Store(stream, Path.Combine(dir.FullName, doc.FileKey), kind == "photo", ctx.RequestAborted);
+            await db.Set<Document>().Where(d => d.RiderId == id && d.Kind == kind && d.Status != "Replaced").ExecuteUpdateAsync(s => s.SetProperty(d => d.Status, "Replaced"));
+            db.Add(doc);
+            Audit(db, ctx.User, "Uploaded rider document", id.ToString(), kind);
+            var back = form["back"].ToString();
+            return Results.Redirect(back.StartsWith("/admin/", StringComparison.Ordinal) ? back : "/admin/people/riders/" + id);
+        });
+        admin.MapPost("/doc/{id:guid}/mark", async (Guid id, HttpContext ctx, RideDb db) =>
+        {
+            if (!StaffAccess.Has(ctx.User, "riders")) return Results.Forbid();
+            var doc = await db.Set<Document>().FindAsync(id) ?? throw new RuleError("Document missing.", 404);
+            var form = await ctx.Request.ReadFormAsync();
+            var status = form["status"].ToString();
+            if (status is not ("Approved" or "Rejected")) throw new RuleError("Unknown document status.", 400);
+            doc.Status = status;
+            doc.Reviewed = DateTime.UtcNow;
+            Audit(db, ctx.User, status + " document", doc.RiderId.ToString(), doc.Kind);
+            var back = form["back"].ToString();
+            return Results.Redirect(back.StartsWith("/admin/", StringComparison.Ordinal) ? back : "/admin/riders");
+        });
         admin.MapPost("/review",async(HttpContext ctx,RideDb db)=>{if(!StaffAccess.Has(ctx.User,"riders"))return Results.Forbid();var f=await ctx.Request.ReadFormAsync();var id=Guid.Parse(f["id"].ToString());var r=await db.Set<Rider>().SingleAsync(x=>x.AccountId==id);var docs=(await db.Set<Document>().Where(x=>x.RiderId==id&&x.Status!="Replaced").OrderByDescending(x=>x.Created).ToListAsync()).DistinctBy(x=>x.Kind).ToList();var reason=Rules.Required(f["reason"],240);
             var action=f["decision"].ToString();if(action is not ("Approve" or "Reject" or "Suspend"))throw new RuleError("Unknown review.",400);
             if(action=="Approve" && MissingApprovalItems(r, docs).Count > 0) return Results.Redirect("/admin/riders?q="+Uri.EscapeDataString(r.Plate));

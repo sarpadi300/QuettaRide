@@ -427,7 +427,7 @@ public partial class Home
         historyPage = page;
         Start("history", L("Trip history", "سفر کی تفصیل"));
         if (rows.Count == 0) Notice(L("Your completed trips and cash receipts will appear here.", "آپ کے مکمل شدہ سفر اور نقد رسیدیں یہاں نظر آئیں گی۔"));
-        if (rows.Count == 0) Button(Partner ? L("Open rider dashboard", "رائیڈر ڈیش بورڈ کھولیں") : L("Book a ride", "سواری بک کریں"), () => Dashboard());
+        if (rows.Count == 0) Button(Partner ? L("Open rider dashboard", "رائیڈر ڈیش بورڈ کھولیں") : L("Go", "چلیں"), () => Dashboard());
         foreach (var ride in rows.OfType<JsonNode>())
         {
             var route = ride.Str("pickup") + (ur ? " ← " : " → ") + ride.Str("destination");

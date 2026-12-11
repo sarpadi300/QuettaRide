@@ -128,7 +128,7 @@ public static partial class AdminEndpoints
                 <nav class="navigation" aria-label="Operations">{nav}</nav>
               </aside>
               <script src="/admin-shell.js"></script>
-              <main class="workspace" id="content"><header class="page-heading"><div><h1>{E(title)}</h1><p class="lead">{E(description)}</p></div><div class="heading-tools">{action}<button type="button" class="tone-ghost" onclick="window.print()">Print report</button></div></header>{body}</main>
+              <main class="workspace" id="content"><header class="page-heading"><div><h1>{E(title)}</h1><p class="lead">{E(description)}</p></div><div class="heading-tools">{action}{(action.Contains("window.print", StringComparison.Ordinal) ? "" : "<button type=\"button\" class=\"tone-ghost\" onclick=\"window.print()\">Print report</button>")}</div></header>{body}</main>
             </div>
             <script src="/fast-table.js"></script>
             """,status);
@@ -189,7 +189,7 @@ public static partial class AdminEndpoints
     {
         var tone = state switch {
             "Searching" or "Open" or "Pending" => "gold",
-            "Approved" or "Approved (development)" or "Completed" or "Online" or "Resolved" or "Active" or "Gold" => "green",
+            "Approved" or "Approved (development)" or "Completed" or "Online" or "Resolved" or "Active" or "Gold" or "Verified" => "green",
             "Assigned" or "Arrived" or "InProgress" or "Silver" => "blue",
             "Cancelled" or "Suspended" or "Rejected" or "Blocked" => "red",
             _ => "gray"

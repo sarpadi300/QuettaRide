@@ -8,8 +8,15 @@ public partial class Home
         var quote = ride["quote"]!;
         long current = (long)quote.Num("fare");
         long version = (long)ride.Num("fareVersion");
-        var controls = FareStepButtons(quote, () => current, fare => { _ = Run(() => UpdateOffer(fare)); });
-        Card(Stat(L("Current offer", "موجودہ پیشکش"), quote.Money("fare")),
+        string Money(long paisa) => "Rs. " + (paisa / 100m).ToString("0.##");
+        var offerText = Copy(Money(current), 22, true);
+        var controls = FareStepButtons(quote, () => current, fare =>
+        {
+            current = fare;
+            offerText.Text = Money(fare);
+            _ = Run(() => UpdateOffer(fare));
+        });
+        Card(Caption(L("Current offer", "موجودہ پیشکش")), offerText,
             controls, Caption(L("Initial estimate", "ابتدائی کرایہ") + " · " + ride.Money("initialFare")));
 
         async Task UpdateOffer(long fare)

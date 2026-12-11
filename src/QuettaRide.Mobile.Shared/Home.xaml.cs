@@ -123,6 +123,7 @@ public partial class Home : ContentPage
     {
         if (busy) return;
         busy = true;
+        await Task.Yield();
         Loading();
         await updates.WaitAsync();
         try { await action(); }
@@ -146,7 +147,12 @@ public partial class Home : ContentPage
         }
         finally
         {
-            if (Spinner.IsRunning) Feedback("");
+            Spinner.IsRunning = Spinner.IsVisible = false;
+            if (Status.Text == L("Loading…", "لوڈ ہو رہا ہے…"))
+            {
+                Status.Text = "";
+                MessageBar.IsVisible = false;
+            }
             busy = false;
             updates.Release();
         }

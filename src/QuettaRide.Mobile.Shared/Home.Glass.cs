@@ -278,7 +278,7 @@ public partial class Home
         var art = new HorizontalStackLayout { Spacing = 2, HorizontalOptions = LayoutOptions.Center };
         art.Add(new Image { Source = service == "Parcel" ? "service_parcel" : "vehicle_car", HeightRequest = 40, WidthRequest = 54 });
         if (service != "Parcel") art.Add(new Image { Source = "vehicle_rickshaw", HeightRequest = 40, WidthRequest = 46 });
-        var word = new Label { Text = service == "Parcel" ? L("Book parcel", "پارسل بک") : L("Book ride", "سواری بک"), FontAttributes = FontAttributes.Bold, FontSize = 14, TextColor = C("#16A34A"), HorizontalTextAlignment = TextAlignment.Center };
+        var word = new Label { Text = service == "Parcel" ? L("Book parcel", "پارسل بک") : L("Go", "چلیں"), FontAttributes = FontAttributes.Bold, FontSize = 16, TextColor = C("#16A34A"), HorizontalTextAlignment = TextAlignment.Center };
         var stack = new VerticalStackLayout { Spacing = 2, Padding = new Thickness(8, 8), Children = { art, word } };
         var ride = new Border
         {
@@ -376,11 +376,16 @@ public partial class Home
         sheet.Add(new Label { Text = caption, FontSize = 16, TextColor = C("#1F2937"), HorizontalTextAlignment = TextAlignment.Center });
     }
 
-    Grid ScenicRoot()
+    Grid ScenicRoot(bool photo = true)
     {
         Glass(true);
-        TintBar("#E7F0F6");
-        var root = new Grid();
+        TintBar(photo ? "#E7F0F6" : "#16A34A");
+        var root = new Grid { BackgroundColor = photo ? C("#E7F0F6") : C("#F3FBF6") };
+        if (!photo)
+        {
+            root.Add(new BoxView { Color = C("#E8F8EF"), InputTransparent = true });
+            return root;
+        }
         root.Add(new Image { Source = "quetta_day", Aspect = Aspect.AspectFill });
         root.Add(new BoxView { Color = Color.FromRgba(255, 255, 255, 0.16), InputTransparent = true });
         return root;
@@ -446,7 +451,7 @@ public partial class Home
             Margin = new Thickness(14, 8, 14, fit ? 16 : 6),
             VerticalOptions = LayoutOptions.Fill
         };
-        card.Shadow = SoftShadow();
+        if (!Partner) card.Shadow = SoftShadow();
         var page = new Grid
         {
             RowDefinitions =
@@ -576,7 +581,7 @@ public partial class Home
             if (raw.Length > 0) photo = Convert.FromBase64String(raw);
         }
         catch (Exception) { }
-        var root = ScenicRoot();
+        var root = ScenicRoot(false);
         Tabs.IsVisible = api.LoggedIn;
         var top = new Grid
         {
@@ -620,7 +625,7 @@ public partial class Home
         var hero = new Border
         {
             Content = heroBody,
-            BackgroundColor = Color.FromRgba(255, 255, 255, 0.55),
+            BackgroundColor = Colors.White,
             Stroke = Color.FromRgba(255, 255, 255, 0.9),
             StrokeThickness = 1,
             StrokeShape = new RoundRectangle { CornerRadius = 28 }
@@ -638,7 +643,7 @@ public partial class Home
             grid.Add(new Label { Text = urduText, FontSize = 15, TextColor = C("#6B7280"), VerticalOptions = LayoutOptions.Center }, 2, 0);
             var card = new Border
             {
-                Content = grid, BackgroundColor = Color.FromRgba(255, 255, 255, 0.7),
+                Content = grid, BackgroundColor = Colors.White,
                 Stroke = Color.FromRgba(255, 255, 255, 0.92), StrokeThickness = 1,
                 StrokeShape = new RoundRectangle { CornerRadius = 20 }
             };
@@ -675,7 +680,7 @@ public partial class Home
         lang.Add(new Label { Text = ur ? "اردو" : "English", FontSize = 15, TextColor = C("#1F2937"), VerticalOptions = LayoutOptions.Center }, 2, 0);
         stack.Add(new Border
         {
-            Content = lang, BackgroundColor = Color.FromRgba(255, 255, 255, 0.7),
+            Content = lang, BackgroundColor = Colors.White,
             Stroke = Color.FromRgba(255, 255, 255, 0.92), StrokeThickness = 1,
             StrokeShape = new RoundRectangle { CornerRadius = 20 }
         });

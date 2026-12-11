@@ -36,7 +36,7 @@ public static partial class AdminEndpoints
         var metrics = new StringBuilder();
         void Metric(string name,int count,string icon,string tone,string url)
         {
-            metrics.Append($"<div class='metric {tone}'><dt><span class=metric-icon>{Icon(icon)}</span><a href='{url}'>{E(name)}</a></dt><dd>{count:N0}</dd></div>");
+            metrics.Append($"<div class='metric {tone}'><dt><span class=metric-icon>{Icon(icon)}</span><span class=metric-label><a href='{url}'>{E(name)}</a></span></dt><dd>{count:N0}</dd></div>");
         }
         if(Can("bookings"))
         {
@@ -83,7 +83,7 @@ public static partial class AdminEndpoints
         if(!Can("bookings") && !Can("riders") && !Can("finance")) return "";
         var cards = new StringBuilder("<dl class='metrics desk-stats'>");
         void Card(string name,string value,string icon,string tone,string url) =>
-            cards.Append($"<div class='metric {tone}'><dt><span class=metric-icon>{Icon(icon)}</span><a href='{url}'>{E(name)}</a></dt><dd>{E(value)}</dd></div>");
+            cards.Append($"<div class='metric {tone}'><dt><span class=metric-icon>{Icon(icon)}</span><span class=metric-label><a href='{url}'>{E(name)}</a></span></dt><dd>{E(value)}</dd></div>");
         if(Can("bookings"))
             Card("Total rides",(await db.Set<Trip>().CountAsync()).ToString("N0"),"dispatch","blue","/admin/dispatch");
         if(Can("riders"))
@@ -96,7 +96,7 @@ public static partial class AdminEndpoints
             var midnight = DateTime.UtcNow.AddHours(5).Date.AddHours(-5);
             var revenue = await (from t in db.Set<Trip>() join q in db.Set<Quote>() on t.QuoteId equals q.Id
                                  where t.State=="Completed" && t.Completed!=null && t.Completed>=midnight select (long?)q.Fare).SumAsync() ?? 0;
-            Card("Daily revenue",Rules.Pkr(revenue),"finance","mint","/admin/reports");
+            Card("Daily revenue",Rules.Pkr(revenue),"finance","teal","/admin/reports");
         }
         cards.Append("</dl>");
         return cards.ToString();
@@ -196,14 +196,14 @@ public static partial class AdminEndpoints
         var active=ServiceControls.Features.Count(f=>rows.TryGetValue(f.Code,out var row)&&row.Enabled);
         string Filter(string key,string label,int count) =>
             $"<a href='/admin/features?state={key}'{(state==key?" aria-current=page":"")}>{label} <b>{count}</b></a>";
-        body.Append("<nav class=filter-tabs aria-label='Service status'>"+Filter("all","All",ServiceControls.Features.Length)+
-            Filter("on","On",active)+Filter("off","Off",ServiceControls.Features.Length-active)+"</nav>");
         if(ServiceControls.Features.FirstOrDefault(f=>f.Code==saved) is {} updated)
             body.Append($"<p role=status class=feedback>{E(updated.Name)} settings saved.</p>");
-        body.Append("<p class=note-banner>A switch here changes new bookings, rider registration and the customer app. Edit opens the fare for that vehicle.</p>");
+        body.Append("<p class=note-banner>Service switch changes automatically sync across Fares, Rider Registration, and the Customer Mobile App.</p>");
+        body.Append("<nav class=filter-tabs aria-label='Service status'>"+Filter("all","All",ServiceControls.Features.Length)+
+            Filter("on","On",active)+Filter("off","Off",ServiceControls.Features.Length-active)+"</nav>");
         var visible=ServiceControls.Features.Where(f=>rows.ContainsKey(f.Code)&&(state=="all" || rows[f.Code].Enabled==(state=="on"))).ToList();
         if(visible.Count==0) body.Append(Panel("Service availability",Empty(state=="off"?"No paused services":"No enabled services","Choose All to see every service switch.")));
-        foreach(var group in visible.GroupBy(f=>f.Group))
+        foreach(var group in visible.GroupBy(f=>f.Group).OrderBy(g=>g.Key=="Vehicles"?0:1).ThenBy(g=>g.Key))
         {
             var cards=new StringBuilder();
             foreach(var f in group)
@@ -212,19 +212,20 @@ public static partial class AdminEndpoints
                 var art = f.Code switch { "Bike"=>"vehicle-bike.png", "Rickshaw"=>"vehicle-rick.png", "Car"=>"vehicle-eco.png", "CarBusiness"=>"vehicle-ac.png", "Cargo"=>"vehicle-van.png", _=>"" };
                 var picture = art=="" ? "<span class=svc-fallback aria-hidden=true>"+Icon("switches")+"</span>" : $"<img class=svc-art src='/{art}' alt=''>";
                 var chip = f.Code switch {
-                    "Bike" or "Rickshaw" => "<span class='chip mint'>Delivery enabled</span>",
-                    "Cargo" or "Parcel" => "<span class='chip mint'>Cargo and delivery</span>",
-                    "Car" or "CarBusiness" => "<span class='chip gray'>Passenger only</span>",
+                    "Bike" or "Rickshaw" => "<span class='chip mint'>✓ Delivery Enabled</span>",
+                    "Cargo" or "Parcel" => "<span class='chip mint'>✓ Cargo & Delivery</span>",
+                    "Car" or "CarBusiness" => "<span class='chip gray'>Passenger Only</span>",
                     _ => ""
                 };
                 var edit = art=="" ? "" : "<a class='pill edit' href='/admin/pricing'>Edit</a>";
                 var remove = art=="" || !row.Enabled ? "" : Form("/admin/features/"+f.Code,token,Hidden("state",state)+Hidden("version",row.Version)+Hidden("enabled","false"),"Delete","switch-delete");
-                cards.Append($"<div class='switch-card svc-row {(row.Enabled?"is-on":"is-off")}'>{picture}<div><strong>{E(f.Name)}</strong><p>{E(f.Scope)}</p></div>{chip}<span class='lamp {(row.Enabled?"on":"off")}'><i></i>{(row.Enabled?"Active":"Paused")}</span>"+
+                cards.Append($"<div class='switch-card svc-row {(row.Enabled?"is-on":"is-off")}'>{picture}<div><strong>{E(f.Name)}</strong><p>{E(f.Scope)}</p></div>{chip}"+
                     Form("/admin/features/"+f.Code,token,Hidden("state",state)+Hidden("version",row.Version)+Hidden("enabled",row.Enabled?"false":"true"),
-                        row.Enabled?"Turn off":"Turn on","switch-action")+edit+remove+"</div>");
+                        row.Enabled?"Turn off":"Turn on","switch-action")+
+                    $"<span class='lamp {(row.Enabled?"on":"off")}'><i></i>{(row.Enabled?"Active":"Paused")}</span>{edit}{remove}</div>");
             }
             if(group.Key=="Vehicles")
-                body.Append("<section class=panel><div class=svc-head><div><h2>Vehicles & Services</h2><p>Manage vehicle categories, availability and delivery.</p></div><a class='action tone-navy' href='/admin/pricing'>+ Add New Vehicle / Service</a></div>"+cards+"</section>");
+                body.Append("<section class=panel><div class=svc-head><div><h2>Vehicles & Services</h2><p>Manage vehicle categories, availability, and delivery options.</p></div><a class='action tone-navy' href='/admin/pricing'>+ Add New Vehicle / Service</a></div>"+cards+"<p class=field-hint>Newly added or updated services automatically propagate to active Fares, Rider Registration forms, and the Quetta Ride Customer Mobile App.</p></section>");
             else body.Append(Panel(group.Key,cards.ToString()));
         }
         return ConsolePage(ctx,"Service switches","Control new requests across Quetta Ride. Active trips can continue to completion.",
