@@ -2,7 +2,7 @@
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Quetta Ride map</title>
 <style>
-*{box-sizing:border-box}html,body,#map{height:100%;margin:0;overflow:hidden}body,button{font:15px system-ui,sans-serif}
+*{box-sizing:border-box}html,body,#map{height:100%;margin:0;overflow:hidden;background:#e6e9ee}body,button{font:15px system-ui,sans-serif}
 #map{position:relative;background:#e6e9ee;touch-action:none;user-select:none}#tiles img{position:absolute;width:256px;height:256px;pointer-events:none}
 .marker{position:absolute;transform:translate(-50%,-100%);padding:3px 7px;border:2px solid white;border-radius:12px 12px 12px 2px;background:#184880;color:white;font-weight:650;white-space:nowrap;box-shadow:0 1px 4px #0006;pointer-events:none}
 .drop{background:#824012}.rider{background:#234b80}.selected{background:#662f70}
@@ -13,7 +13,7 @@ html{color-scheme:light}#map{background-color:#e7eaee;background-image:linear-gr
 .marker{padding:0;border:0;box-shadow:none;background:none;transform:none;width:0;height:0}
 .badge{--tint:#173766;position:absolute;bottom:6px;left:0;transform:translateX(-50%);display:flex;align-items:center;gap:5px;border:2px solid white;border-radius:16px;padding:3px 8px;background:var(--tint);color:white;font:650 12px system-ui;box-shadow:0 2px 5px #18392a45}
 .badge:after{content:"";position:absolute;top:100%;left:50%;margin-left:-5px;border:5px solid transparent;border-top:6px solid var(--tint)}
-.drop .badge{--tint:#95501c}.selected .badge{--tint:#634373}.rider .badge{--tint:#245978}.stale .badge{--tint:#57666b}.zone .badge{--tint:#384c6a;border-radius:50%;padding:0;min-width:25px;min-height:25px;justify-content:center;bottom:-12px}.zone .badge:after{display:none}
+.pick .badge{--tint:#16A34A}.drop .badge{--tint:#DC2626}.device .badge{--tint:#173766}
 .halo{position:absolute;left:-18px;top:-18px;width:36px;height:36px;border:2px solid #1f3f70;border-radius:50%;opacity:0}
 nav{gap:0;border:1px solid #95a2b6;border-radius:13px;overflow:hidden;box-shadow:0 2px 8px #14352825}nav button{border:0;border-radius:0;height:44px;min-width:44px}nav button+button{border-left:1px solid #d5dae2}button:focus-visible{outline:2px solid #23406b;outline-offset:-3px}
 #lineKey{position:absolute;left:6px;bottom:3px;padding:3px 6px;border-radius:5px;background:#fffffff0;color:#28364b;font:11px system-ui}#lineKey:before{content:"";display:inline-block;vertical-align:middle;width:16px;border-top:2px dashed #344e74;margin-inline-end:4px}
@@ -32,7 +32,8 @@ const map=document.getElementById('map'), tiles=document.getElementById('tiles')
 const args=new URLSearchParams(location.hash.slice(1)), ur=args.get('lang')==='ur', tr=(en,urdu)=>ur?urdu:en;
 const plus=document.getElementById('plus'),minus=document.getElementById('minus'),fitButton=document.getElementById('fit');
 fitButton.textContent=tr('Fit','مرکز');plus.ariaLabel=tr('Zoom in','بڑا کریں');minus.ariaLabel=tr('Zoom out','چھوٹا کریں');
-if(args.get('full')==='1')document.querySelector('nav').style.display='none';
+if(args.get('full')==='1'||args.get('hud')==='0')document.querySelector('nav').style.display='none';
+if(args.get('hud')==='0'){const rec=document.getElementById('recenter');if(rec)rec.style.display='none';}
 const pins=[], visibleTiles=new Map(), touches=new Map(), limit=(n,a,b)=>Math.max(a,Math.min(b,n));
 let z=14,cx,cy,gesture=null,selected=null;
 let manualCamera=false;
@@ -48,11 +49,20 @@ function add(lat,lng,label,kind){if(!Number.isFinite(lat)||!Number.isFinite(lng)
  const el=document.createElement('span'),badge=document.createElement('span'),halo=document.createElement('span');
  el.className='marker '+kind;badge.className='badge';badge.textContent=label;halo.className='halo';el.append(halo,badge);marks.append(el);
  const pin={xy:project(lat,lng),el,badge,halo,label};pins.push(pin);return pin;}
-for(const [key,label,kind] of [['pick',tr('Pickup','پک اپ'),''],['drop',tr('Drop-off','منزل'),'drop'],['rider',args.has('stale')?tr('Last rider position','آخری مقام'):tr('Rider','رائیڈر'),'rider']]){
+const pickName=args.get('hud')==='0'?tr('Device GPS','فون کا مقام'):tr('Pickup','پک اپ');
+for(const [key,label,kind] of [['pick',pickName,'pick'],['drop',tr('Drop-off','منزل'),'drop'],['rider',args.has('stale')?tr('Last rider position','آخری مقام'):tr('Rider','رائیڈر'),'rider']]){
  const p=mapMotion.point(key);if(p){points[key]=add(p.lat,p.lng,label,kind+(key==='rider'&&args.has('stale')?' stale':''));if(mapMotion.entrance)land(points[key]);}}
 for(const zone of args.getAll('zone').slice(0,100)){const [lat,lng,count]=zone.split(',').map(Number);if(Number.isInteger(count)&&count>0)add(lat,lng,String(count),'zone');}
 const hasGuide=!!(points.pick && points.drop && (points.pick.xy[0]!==points.drop.xy[0] || points.pick.xy[1]!==points.drop.xy[1]));
 const roadPts=rideTracking.roadPath(args.get('road')||'');
+if(roadPts.length<2 && args.get('bend')==='1'){
+ const a=mapMotion.point('pick'), b=mapMotion.point('drop');
+ if(a && b && (a.lat!==b.lat || a.lng!==b.lng)){
+  const mx=(a.lat+b.lat)/2, my=(a.lng+b.lng)/2, dLat=b.lat-a.lat, dLng=b.lng-a.lng;
+  const cx=mx-dLng*0.22, cy=my+dLat*0.22;
+  for(let i=0;i<=8;i++){const t=i/8,u=1-t;roadPts.push({lat:u*u*a.lat+2*u*t*cx+t*t*b.lat,lng:u*u*a.lng+2*u*t*cy+t*t*b.lng});}
+ }
+}
 const roadLine=roadPts.length>1?document.createElementNS('http://www.w3.org/2000/svg','polyline'):null;
 const roadShade=roadPts.length>1?document.createElementNS('http://www.w3.org/2000/svg','polyline'):null;
 if(roadLine){
@@ -72,9 +82,9 @@ const rings=[];
 function pulseRings(anchor){
  if(args.get('search')!=='1'||!anchor)return;
  const ns='http://www.w3.org/2000/svg';
- [26,52,82].forEach((radius,i)=>{
+ [42,84,128].forEach((radius,i)=>{
   const ring=document.createElementNS(ns,'circle');
-  ring.setAttribute('r',radius);ring.setAttribute('fill','rgba(34,197,94,.18)');ring.setAttribute('stroke','#16A34A');ring.setAttribute('stroke-width','2');
+  ring.setAttribute('r',radius);ring.setAttribute('fill','rgba(0,168,107,.20)');ring.setAttribute('stroke','#00A86B');ring.setAttribute('stroke-width','2');
   ring.style.transformBox='fill-box';ring.style.transformOrigin='center';
   guide.append(ring);rings.push(ring);
   ring.animate([{transform:'scale(.28)',opacity:.72},{transform:'scale(1)',opacity:.08}],{duration:1700,iterations:Infinity,delay:i*420,easing:'ease-out'});

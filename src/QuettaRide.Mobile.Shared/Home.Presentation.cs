@@ -36,11 +36,34 @@ public partial class Home
     readonly List<Entry> fields = [];
     string currentTitle = "";
     Func<Task>? backTarget;
+    Brush? savedTopBar;
+    bool deskDark;
+
+    void UsePartnerDesk(bool on)
+    {
+        if (on)
+        {
+            savedTopBar ??= TopBar.Background;
+            TopBar.Background = new SolidColorBrush(C("#0B1220"));
+            BrandRole.TextColor = C("#22C55E");
+            BackgroundColor = C("#0B1220");
+            PageScroll.BackgroundColor = C("#0B1220");
+            deskDark = true;
+            return;
+        }
+        if (!deskDark) return;
+        if (savedTopBar != null) TopBar.Background = savedTopBar;
+        BrandRole.TextColor = C("#CCD4E1");
+        ClearValue(BackgroundColorProperty);
+        PageScroll.ClearValue(BackgroundColorProperty);
+        deskDark = false;
+    }
 
     void Start(string view, string title)
     {
         placeSearch?.Close();
         placeSearch = null;
+        UsePartnerDesk(false);
         bool changed = screen != view || title != currentTitle;
         animateWelcome = changed;
         screen = view;
@@ -54,7 +77,7 @@ public partial class Home
         heading.Margin = new Thickness(0, 0, 0, 3);
         SemanticProperties.SetHeadingLevel(heading, SemanticHeadingLevel.Level1);
         bool auth = view is "login" or "signup" or "recovery" or "reset" or "code" or "accountdetails" or "smslogin";
-        bool bare = auth || (!Partner && view is "home" or "search" or "quote" or "bookings" or "stops");
+        bool bare = auth || view == "loading" || (!Partner && view is "home" or "search" or "quote" or "bookings" or "stops");
         if (!bare) Body.Add(heading);
         MenuButton.IsVisible=api.LoggedIn && view is not ("accountdetails" or "loading");
         Drawer.IsVisible=false;
@@ -69,7 +92,7 @@ public partial class Home
             EnterPage();
             Dispatcher.Dispatch(() => _ = PageScroll.ScrollToAsync(0, 0, false));
         }
-        if (view == "loading" && !Partner) ScenicLoad(title);
+        if (view == "loading") OpeningRide(title);
     }
 
     static void StyleTab(Button tab, bool selected)
@@ -92,6 +115,7 @@ public partial class Home
 
     void Loading()
     {
+        if (screen == "loading") return;
         Feedback(L("Loading…", "لوڈ ہو رہا ہے…"));
         Spinner.IsVisible = Spinner.IsRunning = true;
     }

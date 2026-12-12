@@ -87,10 +87,22 @@ public partial class Home
             seenNotices.Enqueue(id);if(seenNotices.Count>180)seenNotices.Dequeue();
         }
         string message=kind switch{
-            "Offer"=>L("New ride request","سواری کی نئی درخواست"),"FareChanged"=>L("Fare offer updated","کرایے کی پیشکش تبدیل ہوگئی"),
-            "Assigned"=>L("Ride confirmed","سواری کی تصدیق ہوگئی"),"ProposalReceived" or "ResponseAccepted"=>L("Rider accepted the offer","رائیڈر نے پیشکش قبول کر لی"),
-            "OfferDeclined" or "ResponseDeclined" or "ProposalWithdrawn"=>L("Rider declined or withdrew","رائیڈر نے پیشکش واپس لے لی"),
-            "RideMessage"=>L("New ride message","سفر کا نیا پیغام"),"Cancelled"=>L("Ride cancelled","سواری منسوخ ہوگئی"),_=>""};
+            "Offer"=>L("New ride request","سواری کی نئی درخواست"),
+            "FareChanged"=>L("Fare offer updated","کرایے کی پیشکش تبدیل ہوگئی"),
+            "Searching"=>Partner?"":L("Ride booked. Finding a rider.","سواری بک ہو گئی۔ رائیڈر تلاش ہو رہا ہے۔"),
+            "Assigned"=>Partner?L("Ride confirmed. Head to the pickup.","سواری کنفرم۔ پک اپ کی طرف جائیں۔"):L("Rider is coming","رائیڈر آ رہا ہے"),
+            "Arrived"=>Partner?L("You are at the pickup","آپ پک اپ پر پہنچ گئے"):L("Rider has arrived","رائیڈر پہنچ گیا"),
+            "InProgress"=>L("Ride started","سفر شروع ہو گیا"),
+            "Completed" or "CashRecorded" or "WalletPayment" or "DirectPaymentRecorded"=>L("Ride ended","سفر ختم ہو گیا"),
+            "CounterReceived"=>Partner?L("Counter offer sent. Waiting for the customer.","کاؤنٹر آفر بھیج دی گئی۔ صارف کا انتظار ہے۔"):L("Rider counter-offer received","رائیڈر کی کاؤنٹر آفر آ گئی"),
+            "CounterDeclined"=>L("Counter offer declined","کاؤنٹر آفر مسترد ہو گئی"),
+            "ProposalReceived" or "ResponseAccepted"=>L("Rider accepted the offer","رائیڈر نے پیشکش قبول کر لی"),
+            "OfferDeclined" or "ResponseDeclined" or "ProposalWithdrawn" or "OfferClosed"=>L("Rider declined or the offer closed","رائیڈر نے پیشکش بند کر دی"),
+            "RideMessage"=>L("New ride message","سفر کا نیا پیغام"),
+            "Cancelled"=>L("Ride cancelled","سواری منسوخ ہوگئی"),
+            "NoRiderFound"=>L("No rider found","کوئی رائیڈر نہیں ملا"),
+            "PickupReminder"=>L("Pickup time is running out","پک اپ کا وقت ختم ہو رہا ہے"),
+            _=>""};
         int revision=message.Length==0?alertGeneration:++alertGeneration;
         await Poll();
         if(message.Length==0 || revision!=alertGeneration || !visible || !api.LoggedIn || kind=="RideMessage" && screen=="chat" && chatId==tripId)return;
@@ -104,7 +116,20 @@ public partial class Home
         }
         if(revision!=alertGeneration || !visible || !api.LoggedIn)return;
         alertKind=kind;alertTrip=tripId;RideAlert.Text=message;RideAlert.IsVisible=true;
-        await Task.Delay(6000);if(revision==alertGeneration)RideAlert.IsVisible=false;
+        await Task.Delay(7000);if(revision==alertGeneration)RideAlert.IsVisible=false;
+    }
+    void Flash(string message)
+    {
+        if (message.Length==0) return;
+        int revision=++alertGeneration;
+        alertKind="step";alertTrip="";
+        RideAlert.Text=message;RideAlert.IsVisible=true;
+        _=HideFlash(revision);
+    }
+    async Task HideFlash(int revision)
+    {
+        await Task.Delay(7000);
+        if (revision==alertGeneration) RideAlert.IsVisible=false;
     }
     async void OpenAlert(object? sender,EventArgs e)
     {

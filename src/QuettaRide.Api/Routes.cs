@@ -137,8 +137,10 @@ public sealed class GoogleMaps(IHttpClientFactory http,IConfiguration config): I
         try
         {
             if (string.IsNullOrWhiteSpace(query)) return local;
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            limit.CancelAfter(TimeSpan.FromSeconds(2));
             var bias = new { circle = new { center = new { latitude = 30.1943, longitude = 67.0 }, radius = 25000 } };
-            var data=await Query("https://places.googleapis.com/v1/places:searchText",new{textQuery=query+" Quetta",locationBias=bias,regionCode="PK",maxResultCount=8},"places.displayName,places.location,places.formattedAddress",cancellationToken);
+            var data=await Query("https://places.googleapis.com/v1/places:searchText",new{textQuery=query+" Quetta",locationBias=bias,regionCode="PK",maxResultCount=8},"places.displayName,places.location,places.formattedAddress",limit.Token);
             if(data is { } found && found.TryGetProperty("places",out var places))
                 foreach(var x in places.EnumerateArray())
                 {
@@ -146,7 +148,7 @@ public sealed class GoogleMaps(IHttpClientFactory http,IConfiguration config): I
                     if(!local.Any(item=>item.Name==place.Name)) local.Add(place);
                 }
         }
-        catch (Exception) { }
+        catch (Exception) when (!cancellationToken.IsCancellationRequested) { }
         return local.Take(8).ToList();
     }
 }

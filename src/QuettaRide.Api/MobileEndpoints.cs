@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore;
 namespace QuettaRide;
 public record ProfileEdit(string Name,string? Plate,string? VehicleType=null);
 public record Toggle(bool Online);
-public record Answer(bool Accept);
+public record Answer(bool Accept, long? CounterFare = null);
 public record Feedback(string Message,int Stars=0);
 public record DeviceInput(string Token);
 public static class MobileEndpoints
@@ -96,15 +96,17 @@ public static class MobileEndpoints
         });
         m.MapGet("/trips/{id:guid}",async(Guid id,ClaimsPrincipal u,Rides rides,RideDb db)=>{var t=await Owned(id,u,db);return await rides.View(t,u.Id());});
         m.MapPost("/trips/{id:guid}",(Guid id,TripCommand req,ClaimsPrincipal u,Rides rides)=>rides.Command(u.Id(),id,req));
+        c.MapPost("/trips/{id:guid}/counters/{offerId:guid}",(Guid id,Guid offerId,Answer req,ClaimsPrincipal u,Rides rides)=>rides.AnswerOffer(u.Id(),id,offerId,req.Accept));
         m.MapPost("/trips/{id:guid}/support",async(Guid id,Feedback req,ClaimsPrincipal u,RideDb db)=>{await Owned(id,u,db);var s=new Ticket{TripId=id,AccountId=u.Id(),Message=Rules.Required(req.Message,1200),Created=DateTime.UtcNow};db.Add(s);return new{s.Id,s.Status};});
         m.MapGet("/support",async(ClaimsPrincipal u,RideDb db)=>await db.Set<Ticket>().Where(t=>t.AccountId==u.Id()).OrderByDescending(x=>x.Created).Take(50).Select(t=>new{t.Id,t.Message,t.Status,notes=db.Set<TicketNote>().Where(x=>x.TicketId==t.Id).OrderBy(x=>x.Created).Select(x=>x.Message).ToList()}).ToListAsync());
         c.MapPost("/trips/{id:guid}/rating",async(Guid id,Feedback req,ClaimsPrincipal u,RideDb db)=>{var t=await Owned(id,u,db);await ServiceControls.Require(db,"Ratings");if(t.State!="Completed"||req.Stars is <1 or >5||(req.Message?.Length??0)>500)throw new RuleError("Invalid rating.",400);var row=await db.Set<Rating>().SingleOrDefaultAsync(x=>x.TripId==id);if(row==null){row=new Rating{TripId=id};db.Add(row);}row.Stars=req.Stars;row.Comment=req.Message??"";return Results.NoContent();});
         p.MapPost("/location",async(PositionInput req,ClaimsPrincipal u,Rides rides)=>{await rides.Location(u.Id(),req);return Results.NoContent();});
         p.MapPost("/online",async(Toggle req,ClaimsPrincipal u,Rides rides)=>{await rides.Online(u.Id(),req.Online);return Results.NoContent();});
-        p.MapGet("/offers",async(ClaimsPrincipal u,RideDb db,PickupRoute approach)=>{
+        p.MapGet("/offers",async(ClaimsPrincipal u,RideDb db,PickupRoute approach,Rides rides)=>{
+            var steps=await rides.CounterRupees();
             var rows=await (from o in db.Set<Offer>() join t in db.Set<Trip>() on o.TripId equals t.Id join q in db.Set<Quote>() on t.QuoteId equals q.Id
-            where o.RiderId==u.Id()&&(o.State=="Pending"||o.State=="Proposed")&&t.State=="Searching"&&o.Expires>DateTime.UtcNow orderby o.Expires
-            select new{o.Id,o.TripId,o.State,t.CustomerChooses,o.Expires,o.PickupKm,quote=q, customerName=db.Set<Account>().Where(a=>a.Id==t.CustomerId).Select(a=>a.Name).FirstOrDefault()}).Take(30).ToListAsync();
+            where o.RiderId==u.Id()&&(o.State=="Pending"||o.State=="Proposed"||o.State=="Countered")&&t.State=="Searching"&&o.Expires>DateTime.UtcNow orderby o.Expires
+            select new{o.Id,o.TripId,o.State,o.CounterFare,t.CustomerChooses,o.Expires,o.PickupKm,quote=q, customerName=db.Set<Account>().Where(a=>a.Id==t.CustomerId).Select(a=>a.Name).FirstOrDefault()}).Take(30).ToListAsync();
             var result=new List<object>();
             if(rows.Count==0)return result;
             var zones=await MapZones.Active(db);
@@ -113,7 +115,7 @@ public static class MobileEndpoints
                 var q=row.quote;
                 if(position==null || !MapZones.CanOffer(zones,q,position))continue;
                 var route=await approach.For(u.Id(),q);
-                if(row.Expires>DateTime.UtcNow)result.Add(new{row.Id,row.TripId,row.State,row.customerName,row.CustomerChooses,row.Expires,row.PickupKm,serverTime=DateTime.UtcNow,approach=route,q.ServiceType,q.VehicleType,q.RentalHours,q.HourlyRatePaisa,q.Pickup,q.Destination,q.Fare,q.Commission,q.Metres,q.Seconds,q.Provider});
+                if(row.Expires>DateTime.UtcNow)result.Add(new{row.Id,row.TripId,row.State,row.CounterFare,counterSteps=steps,row.customerName,row.CustomerChooses,row.Expires,row.PickupKm,serverTime=DateTime.UtcNow,approach=route,q.ServiceType,q.VehicleType,q.RentalHours,q.HourlyRatePaisa,q.Pickup,q.Destination,q.Fare,q.Commission,q.Metres,q.Seconds,q.Provider});
             }
             return result;
         });
@@ -126,7 +128,7 @@ public static class MobileEndpoints
             return Results.Ok(new{image=Convert.ToBase64String(bytes)});
         });
         p.MapPost("/offers/{id:guid}",async(Guid id,Answer req,ClaimsPrincipal u,Rides rides,RideDb db)=>{
-            var t=await rides.Respond(u.Id(),id,req.Accept);var offer=await db.Set<Offer>().FindAsync(id);
+            var t=await rides.Respond(u.Id(),id,req.Accept,req.CounterFare);var offer=await db.Set<Offer>().FindAsync(id);
             return new{t.Id,t.State,t.CustomerChooses,offerState=offer?.State};
         });
         p.MapGet("/earnings",async(ClaimsPrincipal u,RideDb db)=>{

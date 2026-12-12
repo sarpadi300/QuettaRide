@@ -10,6 +10,7 @@ public sealed class OperationsPreferences
     public string SupportPhone { get; set; } = "";
     public string SupportHours { get; set; } = "";
     public bool PushEnabled { get; set; } = true;
+    public string CounterSteps { get; set; } = "10,20";
 }
 public sealed class Account : Row
 {
@@ -125,6 +126,7 @@ public sealed class Offer : Row
     public Guid RiderId { get; set; }
     public string State { get; set; } = "Pending";
     public double PickupKm { get; set; }
+    public long? CounterFare { get; set; }
     public DateTime Created { get; set; }
     public DateTime Expires { get; set; }
 }
@@ -256,6 +258,7 @@ public sealed class RideDb(DbContextOptions<RideDb> options) : IdentityDbContext
         Instalments.Configure(m);
         Wallet.Configure(m);
         m.Entity<OperationsPreferences>().ToTable("OperationsPreferences").HasKey(x=>x.Id);
+        m.Entity<OperationsPreferences>().Property(x=>x.CounterSteps).HasDefaultValue("10,20");
         m.Entity<Account>().ToTable("Account");
         m.Entity<Rider>().ToTable("Rider");
         m.Entity<Rider>().Property(x=>x.VehicleType).HasDefaultValue("Bike");

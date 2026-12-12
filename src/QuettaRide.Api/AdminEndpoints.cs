@@ -71,6 +71,11 @@ public static partial class AdminEndpoints
                 channels.JazzCash=ReadChannel("jazzcash");channels.Easypaisa=ReadChannel("easypaisa");channels.Bank=ReadChannel("bank");
             }
             row.SupportPhone=phone;row.SupportHours=hours;row.PushEnabled=f.ContainsKey("push");
+            if(f.ContainsKey("counters")){
+                var steps=Rides.CounterRupees(f["counters"].ToString());
+                if(steps.Length==0)throw new RuleError("Enter counter steps such as 10,20.",400);
+                row.CounterSteps=string.Join(",",steps);
+            }
             Audit(db,ctx.User,"Updated contact and alerts","Operations","Saved");
             return Results.Redirect("/admin/operations");
         });

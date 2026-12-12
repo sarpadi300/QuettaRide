@@ -1095,6 +1095,9 @@ namespace QuettaRide.Migrations
                     b.Property<DateTime>("Created")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<long?>("CounterFare")
+                        .HasColumnType("bigint");
+
                     b.Property<DateTime>("Expires")
                         .HasColumnType("timestamp with time zone");
 
@@ -1129,6 +1132,12 @@ namespace QuettaRide.Migrations
                         .HasColumnType("integer");
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("CounterSteps")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("10,20");
 
                     b.Property<bool>("PushEnabled")
                         .HasColumnType("boolean");

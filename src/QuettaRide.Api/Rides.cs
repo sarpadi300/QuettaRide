@@ -256,7 +256,7 @@ public sealed partial class Rides(RideDb db,IRoutes routes,IConfiguration cfg,ID
         Notice(rider,"Offer",trip.Id);
         Event(trip,"DispatchOffer",reason,null);
     }
-    public async Task<Trip> Respond(Guid id,Guid offerId,bool accept)
+    public async Task<Trip> Respond(Guid id,Guid offerId,bool accept,long? counterFare=null)
     {
         var o=await db.Set<Offer>().FindAsync(offerId);
         if(o==null||o.RiderId!=id)throw new RuleError("Offer unavailable.",404);
@@ -265,11 +265,13 @@ public sealed partial class Rides(RideDb db,IRoutes routes,IConfiguration cfg,ID
         if(!accept&&o.State is ("Declined" or "Withdrawn"))return t;
         if(t.State!="Searching"||!OpenOffer(o.State)||o.Expires<=Now||t.Deadline<=Now)throw new RuleError("Offer ended. Refresh for current offers.");
         if(!accept){
-            if(o.State=="Proposed"){o.State="Withdrawn";Notice(t.CustomerId,"ProposalWithdrawn",t.Id);}
+            if(o.State is ("Proposed" or "Countered")){o.State="Withdrawn";Notice(t.CustomerId,o.CounterFare==null?"ProposalWithdrawn":"CounterDeclined",t.Id);}
             else {o.State="Declined";Notice(t.CustomerId,"OfferDeclined",t.Id);}
             Notice(id,"ResponseDeclined",t.Id);
             return t;
         }
+        if(counterFare is long total){await SendCounter(o,t,id,total);return t;}
+        if(o.State=="Countered")throw new RuleError("Waiting for the customer to answer your counter.");
         var q=(await db.Set<Quote>().FindAsync(t.QuoteId))!;
         if(!(await Eligible(q)).Any(x=>x.Id==id))throw new RuleError("Rider is no longer eligible.");
         if(t.CustomerChooses){
@@ -281,7 +283,7 @@ public sealed partial class Rides(RideDb db,IRoutes routes,IConfiguration cfg,ID
         }
         return await Assign(t,o,id);
     }
-    static bool OpenOffer(string state)=>state is "Pending" or "Proposed";
+    static bool OpenOffer(string state)=>state is "Pending" or "Proposed" or "Countered";
     Task<TripPaymentTerms?> PaymentTerms(Quote quote) =>
         (from terms in db.Set<TripPaymentTerms>() join trip in db.Set<Trip>() on terms.TripId equals trip.Id
          where trip.QuoteId == quote.Id select terms).SingleOrDefaultAsync();
@@ -302,9 +304,9 @@ public sealed partial class Rides(RideDb db,IRoutes routes,IConfiguration cfg,ID
         }
         winner.State="Accepted";trip.RiderId=winner.RiderId;trip.State="Assigned";
         trip.PickupDeadline=Now.AddSeconds(Setting("PickupSeconds",600));ResetPin(trip);
-        var others=db.Set<Offer>().Where(o=>o.Id!=winner.Id&&(o.TripId==trip.Id||o.RiderId==winner.RiderId)&&(o.State=="Pending"||o.State=="Proposed"));
+        var others=db.Set<Offer>().Where(o=>o.Id!=winner.Id&&(o.TripId==trip.Id||o.RiderId==winner.RiderId)&&(o.State=="Pending"||o.State=="Proposed"||o.State=="Countered"));
         var lost=await (from o in others join t in db.Set<Trip>() on o.TripId equals t.Id
-            where o.State=="Proposed" select new{o.TripId,t.CustomerId,o.RiderId}).ToListAsync();
+            where o.State=="Proposed"||o.State=="Countered" select new{o.TripId,t.CustomerId,o.RiderId}).ToListAsync();
         await others.ExecuteUpdateAsync(u=>u.SetProperty(x=>x.State,"Cancelled"));
         foreach(var row in lost){
             if(row.TripId!=trip.Id)Notice(row.CustomerId,"ProposalWithdrawn",row.TripId);
@@ -321,7 +323,7 @@ public sealed partial class Rides(RideDb db,IRoutes routes,IConfiguration cfg,ID
     {
         await db.Set<TripShare>().Where(x=>x.TripId==t.Id).ExecuteDeleteAsync();
         Event(t,"Released",reason,actor);t.RiderId=null;t.PinCipher=null;t.PickupDeadline=null;t.Reminded=null;t.State="Searching";t.Deadline=Now.AddSeconds(Setting("SearchSeconds",150));
-        await db.Set<Offer>().Where(x=>x.TripId==t.Id&&(x.State=="Pending"||x.State=="Proposed")).ExecuteUpdateAsync(u=>u.SetProperty(x=>x.State,"Cancelled"));
+        await db.Set<Offer>().Where(x=>x.TripId==t.Id&&(x.State=="Pending"||x.State=="Proposed"||x.State=="Countered")).ExecuteUpdateAsync(u=>u.SetProperty(x=>x.State,"Cancelled"));
         Event(t,t.State,"Redispatch",actor);
     }
     public async Task<IResult> Command(Guid actor,Guid tripId,TripCommand req)
@@ -341,7 +343,7 @@ public sealed partial class Rides(RideDb db,IRoutes routes,IConfiguration cfg,ID
                 var reason=Rules.Required(req.Reason,200);
                 if(rider){await Release(t,reason,actor);break;}
                 t.State="Cancelled";t.PinCipher=null;
-                await db.Set<Offer>().Where(x=>x.TripId==t.Id&&(x.State=="Pending"||x.State=="Proposed")).ExecuteUpdateAsync(u=>u.SetProperty(x=>x.State,"Cancelled"));
+                await db.Set<Offer>().Where(x=>x.TripId==t.Id&&(x.State=="Pending"||x.State=="Proposed"||x.State=="Countered")).ExecuteUpdateAsync(u=>u.SetProperty(x=>x.State,"Cancelled"));
                 Event(t,t.State,reason,actor);break;
             case "arrive" when rider && t.State=="Arrived":break;
             case "arrive" when rider && t.State=="Assigned" && t.PickupDeadline>Now:t.State="Arrived";Event(t,t.State,"At pickup",actor);break;
@@ -467,6 +469,10 @@ public sealed partial class Rides(RideDb db,IRoutes routes,IConfiguration cfg,ID
         bool rated=t.State=="Completed" && (viewer==t.CustomerId
             ? await db.Set<Rating>().AnyAsync(r=>r.TripId==t.Id)
             : await db.Set<CustomerRating>().AnyAsync(r=>r.TripId==t.Id));
+        double customerStars=0;
+        if(viewer==t.RiderId)
+            customerStars=await db.Set<CustomerRating>().Where(r=>db.Set<Trip>().Any(x=>x.Id==r.TripId && x.CustomerId==t.CustomerId)).Select(r=>(double?)r.Stars).AverageAsync()??0;
+        var counters=await CounterCards(t,q,viewer);
         bool activeContact=Rules.Assigned(t.State);
         int viewers = t.State=="Searching" && viewer==t.CustomerId
             ? await db.Set<Offer>().CountAsync(o => o.TripId==t.Id && (o.State=="Pending" || o.State=="Seen"))
@@ -476,7 +482,7 @@ public sealed partial class Rides(RideDb db,IRoutes routes,IConfiguration cfg,ID
           manualPayment=terms==null?null:new{terms.Method,terms.Ready,receiver=t.State=="InProgress"&&terms.Ready?terms.Receiver:null},
           passengerName=(activeContact||viewer==t.CustomerId)?agreement?.PassengerName:null,
           passengerPhone=activeContact?agreement?.PassengerPhone:null,
-          t.Id,t.State,t.CustomerChooses,t.Created,t.Completed,t.Note,quote=QuoteView(q,approach.Preview(q.Id)),t.PickupDeadline,partner=partner?.Name,plate=bike?.Plate,vehicle=bike?.VehicleType??"",riderStars,photo,parcel,rated,walletCredit,cashDue,
+          t.Id,t.State,t.CustomerChooses,t.Created,t.Completed,t.Note,quote=QuoteView(q,approach.Preview(q.Id)),t.PickupDeadline,partner=partner?.Name,customerName=viewer==t.RiderId?customer?.Name??"":"",customerStars,plate=bike?.Plate,vehicle=bike?.VehicleType??"",riderStars,photo,parcel,rated,walletCredit,cashDue,counters,
           approach=t is {State:"Assigned",RiderId:Guid rider}?await approach.For(rider,q):null,
           contact=Rules.Assigned(t.State)?(t.CustomerId==viewer?partner?.Phone:customer?.Phone):null,
           pin=t.CustomerId==viewer&&t.PinCipher!=null&&t.PinExpiry>Now?pins.Unprotect(t.PinCipher):null,

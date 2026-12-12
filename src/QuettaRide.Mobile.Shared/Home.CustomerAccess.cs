@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Microsoft.Maui.Layouts;
 using Microsoft.Maui.Controls.Shapes;
 
 namespace QuettaRide.Mobile;
@@ -160,7 +161,7 @@ public partial class Home
         var confirm = ScenicSecret(L("Confirm password", "پاس ورڈ دوبارہ"), out var confirmBox);
         sheet.Add(confirmBox);
         Entry? mail = null, card = null, plate = null;
-        Picker? vehicle = null;
+        string vehicleKind = "Bike";
         if (Partner)
         {
             sheet.Add(ScenicCaption(L("Email", "ای میل")));
@@ -173,25 +174,54 @@ public partial class Home
             MaskCnic(card);
             sheet.Add(cardBox);
             sheet.Add(ScenicCaption(L("Vehicle", "گاڑی")));
-            vehicle = new Picker { Title = L("Vehicle", "گاڑی"), TextColor = C("#111827") };
-            foreach (var kind in new[] { "Bike", "Rickshaw", "Car", "CarBusiness", "Cargo" }) vehicle.Items.Add(kind);
-            vehicle.SelectedIndex = 0;
-            sheet.Add(vehicle);
+            var vehicleRow = new FlexLayout { Wrap = FlexWrap.Wrap, JustifyContent = FlexJustify.Start };
+            foreach (var kind in new[] { "Bike", "Rickshaw", "Car", "CarBusiness", "Cargo" })
+            {
+                var choice = kind;
+                var chip = new Button
+                {
+                    Text = choice, TextTransform = TextTransform.None, FontSize = 13, CornerRadius = 14,
+                    Padding = new Thickness(12, 4), Margin = new Thickness(0, 0, 6, 6), HeightRequest = 36,
+                    BackgroundColor = choice == vehicleKind ? C("#E0B15A") : C("#F3F4F6"),
+                    TextColor = C("#1F2937")
+                };
+                chip.Clicked += (_, _) =>
+                {
+                    vehicleKind = choice;
+                    foreach (var child in vehicleRow.Children.OfType<Button>())
+                    {
+                        child.BackgroundColor = C("#F3F4F6");
+                    }
+                    chip.BackgroundColor = C("#E0B15A");
+                };
+                vehicleRow.Add(chip);
+            }
+            sheet.Add(vehicleRow);
             sheet.Add(ScenicCaption(L("Vehicle registration, if you have it", "رجسٹریشن، اگر ہو")));
             plate = ScenicInput(L("Registration", "رجسٹریشن"), "", Keyboard.Default, false, out var plateBox);
             plate.MaxLength = 24;
             sheet.Add(plateBox);
         }
-        var agree = new CheckBox { Color = C("#E0B15A"), VerticalOptions = LayoutOptions.Center };
-        var terms = new VerticalStackLayout { Spacing = 0 };
-        terms.Add(new Label { Text = L("I agree to the", "میں متفق ہوں"), FontSize = 13, TextColor = C("#4B5563") });
-        var links = new HorizontalStackLayout { Spacing = 4 };
+        bool agreed = false;
+        var agree = new Button
+        {
+            Text = "☐  " + L("I agree to the Terms of Service and Privacy Policy", "میں شرائط اور رازداری کی پالیسی سے متفق ہوں"),
+            BackgroundColor = Colors.Transparent, TextColor = C("#374151"), FontSize = 13,
+            HorizontalOptions = LayoutOptions.Start, Padding = new Thickness(0, 4), TextTransform = TextTransform.None
+        };
+        agree.Clicked += (_, _) =>
+        {
+            agreed = !agreed;
+            agree.Text = (agreed ? "☑  " : "☐  ") + L("I agree to the Terms of Service and Privacy Policy", "میں شرائط اور رازداری کی پالیسی سے متفق ہوں");
+        };
+        sheet.Add(agree);
+        var links = new HorizontalStackLayout { Spacing = 4, HorizontalOptions = LayoutOptions.Start };
         void OpenDoc(string label, string url)
         {
             var link = new Button
             {
                 Text = label, TextColor = C("#C4922E"), BackgroundColor = Colors.Transparent, FontSize = 13,
-                Padding = 0, FontAttributes = FontAttributes.Bold, TextTransform = TextTransform.None
+                Padding = new Thickness(0, 0), FontAttributes = FontAttributes.Bold, TextTransform = TextTransform.None
             };
             link.Clicked += async (_, _) =>
             {
@@ -200,17 +230,10 @@ public partial class Home
             };
             links.Add(link);
         }
-        OpenDoc(L("Terms of Service", "شرائط"), "https://ride.sarpadi.com/p/terms");
-        links.Add(new Label { Text = L("and", "اور"), FontSize = 13, TextColor = C("#4B5563"), VerticalOptions = LayoutOptions.Center });
-        OpenDoc(L("Privacy Policy", "رازداری"), "https://ride.sarpadi.com/p/privacy");
-        terms.Add(links);
-        var agreeRow = new Grid { ColumnDefinitions = { new ColumnDefinition(GridLength.Auto), new ColumnDefinition(GridLength.Star) }, ColumnSpacing = 4 };
-        agreeRow.Add(agree);
-        agreeRow.Add(terms, 1, 0);
-        var agreeTap = new TapGestureRecognizer();
-        agreeTap.Tapped += (_, _) => agree.IsChecked = !agree.IsChecked;
-        terms.GestureRecognizers.Add(agreeTap);
-        sheet.Add(agreeRow);
+        OpenDoc(L("Terms", "شرائط"), "https://ride.sarpadi.com/p/terms");
+        links.Add(new Label { Text = "·", FontSize = 13, TextColor = C("#4B5563"), VerticalOptions = LayoutOptions.Center });
+        OpenDoc(L("Privacy", "رازداری"), "https://ride.sarpadi.com/p/privacy");
+        sheet.Add(links);
         async Task Submit()
         {
             var person = (name.Text ?? "").Trim();
@@ -218,13 +241,13 @@ public partial class Home
             phone = ReadMobileNumber(number);
             var value = ReadNewPassword(password);
             if ((confirm.Text ?? "") != value) { confirm.Focus(); throw new Exception(L("The two passwords do not match.", "دونوں پاس ورڈ ایک جیسے نہیں۔")); }
-            if (!agree.IsChecked) throw new Exception(L("Please agree to the Terms of Service and Privacy Policy.", "براہ کرم شرائط اور رازداری کی پالیسی سے اتفاق کریں۔"));
+            if (!agreed) throw new Exception(L("Please agree to the Terms of Service and Privacy Policy.", "براہ کرم شرائط اور رازداری کی پالیسی سے اتفاق کریں۔"));
             if (showConnection && serverDraft.Length > 0) api.SetAddress(serverDraft);
             JsonNode session;
             try
             {
                 session = Partner
-                    ? await api.Call("auth/partner/signup", new { phone, password = value, name = person, email = mail?.Text ?? "", cnic = card?.Text ?? "", vehicle = vehicle?.SelectedItem?.ToString() ?? "Bike", plate = plate?.Text ?? "" })
+                    ? await api.Call("auth/partner/signup", new { phone, password = value, name = person, email = mail?.Text ?? "", cnic = card?.Text ?? "", vehicle = vehicleKind, plate = plate?.Text ?? "" })
                     : await api.Call("auth/customer/signup", new { phone, password = value, name = person });
             }
             catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.Conflict && ex.Message.Contains("already", StringComparison.OrdinalIgnoreCase))
@@ -269,7 +292,7 @@ public partial class Home
         sheet.Add(ScenicSwap(L("Not your number?", "یہ آپ کا نمبر نہیں؟"), L("Use a different number", "دوسرا نمبر"), () => { SignUpForm(); return Task.CompletedTask; }));
     }
 
-    Entry ScenicPhone(string value, out Border box)
+    Entry ScenicPhone(string value, out View box)
     {
         var entry = new Entry
         {
@@ -287,11 +310,7 @@ public partial class Home
         row.Add(prefix);
         row.Add(line, 1, 0);
         row.Add(entry, 2, 0);
-        box = new Border
-        {
-            Content = row, BackgroundColor = Colors.White,
-            Stroke = C("#E5E7EB"), StrokeThickness = 1
-        };
+        box = ScenicFrame(row);
         fields.Add(entry);
         return entry;
     }

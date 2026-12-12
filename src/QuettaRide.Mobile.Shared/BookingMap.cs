@@ -9,7 +9,7 @@ internal static class BookingMap
     public static View Create(bool simulation, string address, JsonNode? pickup, JsonNode? destination,
         Action<double,double>? picked = null, JsonArray? zones = null, JsonNode? rider = null, bool fullScreen = false,
         JsonNode? previousRider = null, bool animateEntrance = true, JsonNode? selectedPoint = null,
-        TripMapFeed? feed=null, string vehicle="", string roadPath="", JsonNode? devicePoint=null, bool searching=false, string riderLabel="")
+        TripMapFeed? feed=null, string vehicle="", string roadPath="", JsonNode? devicePoint=null, bool searching=false, string riderLabel="", bool mapChrome=true, bool bend=true)
     {
         bool urdu = Preferences.Get("urdu", false);
         var parts = new List<string> { picked == null ? "select=0" : "select=1", urdu ? "lang=ur" : "lang=en" };
@@ -25,6 +25,8 @@ internal static class BookingMap
         };
         if(vehicle is "Car" or "Bike" or "Rickshaw")parts.Add("vehicle="+vehicle);
         if(searching)parts.Add("search=1");
+        if(bend)parts.Add("bend=1");
+        if(!mapChrome)parts.Add("hud=0");
         if(riderLabel.Length is >0 and <=80)parts.Add("who="+Uri.EscapeDataString(riderLabel));
         if(roadPath.Length is >0 and <=16000)parts.Add("road="+Uri.EscapeDataString(roadPath));
         Add("device",devicePoint);
@@ -42,10 +44,11 @@ internal static class BookingMap
         if (address.Length == 0) parts.Add("local=1");
         var page = "file:///android_asset/quetta-map.html";
         var url = page + "#" + string.Join("&",parts);
-        var web = new WebView { HeightRequest=240, FlowDirection=FlowDirection.LeftToRight };
+        var web = new WebView { HeightRequest=240, FlowDirection=FlowDirection.LeftToRight, BackgroundColor=Color.FromArgb("#E6E9EE") };
 #if ANDROID
         web.HandlerChanged += (_, _) => {
             if (web.Handler?.PlatformView is Android.Webkit.WebView native) {
+                native.SetBackgroundColor(Android.Graphics.Color.ParseColor("#E6E9EE"));
                 if (!(native.Settings.UserAgentString ?? "").Contains("QuettaRide/"))
                     native.Settings.UserAgentString += " QuettaRide/0.1";
             }

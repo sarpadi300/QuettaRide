@@ -58,7 +58,7 @@ public partial class Home
     JsonNode? lastMapFix;
     TripMapFeed? trackingMap;
 
-    void ShowTripMap(JsonNode quote, JsonNode? rider = null, string? tripId = null,string state="")
+    void ShowTripMap(JsonNode quote, JsonNode? rider = null, string? tripId = null,string state="", bool directions = true, string riderLabel = "")
     {
         var from = Point(quote.Str("pickup"), quote.Num("pickLat"), quote.Num("pickLng"));
         var to = Point(quote.Str("destination"), quote.Num("dropLat"), quote.Num("dropLng"));
@@ -75,7 +75,8 @@ public partial class Home
         var feed=tripId==null?null:trackingMap;
         feed?.Update(rider);
         Body.Add(Panel(BookingMap.Create(DevelopmentMap, api.Address, from, to, rider: rider,
-            previousRider: previous, animateEntrance: !sameTrip,feed:feed,vehicle:quote.Str("vehicleType"),roadPath:quote.Str("roadPath")), 0));
+            previousRider: previous, animateEntrance: !sameTrip,feed:feed,vehicle:quote.Str("vehicleType"),roadPath:quote.Str("roadPath"),riderLabel:riderLabel), 0));
+        if (!directions) return;
         bool toPickup=Partner && state is "Assigned" or "Arrived";
         Link(toPickup?L("Navigate to pickup","پک اپ تک راستہ"):L("Road directions","سڑک کا راستہ"), L("Open in Google Maps","گوگل میپس میں کھولیں"), async () =>
         {

@@ -356,7 +356,7 @@ public static partial class AdminEndpoints
         var body=new StringBuilder(Panel("Support contact & alerts",Form("/admin/operations",token,
             "<label>Verified support phone<input type=tel name=phone value='"+E(prefs?.SupportPhone??cfg["Support:Phone"])+"' placeholder='+92…'></label>"+
             "<label>Staffed hours (Quetta)<input name=hours maxlength=160 value='"+E(prefs?.SupportHours??cfg["Support:Hours"])+"'></label>"+
-            Channel("WhatsApp support number","whatsapp",channels?.WhatsApp)+Channel("JazzCash wallet top-up instructions","jazzcash",channels?.JazzCash)+Channel("Easypaisa wallet top-up instructions","easypaisa",channels?.Easypaisa)+Channel("Bank transfer wallet top-up instructions","bank",channels?.Bank)+Check("push","Send Android push alerts",prefs?.PushEnabled!=false),"Save contact and alerts")));
+            Channel("WhatsApp support number","whatsapp",channels?.WhatsApp)+Channel("JazzCash wallet top-up instructions","jazzcash",channels?.JazzCash)+Channel("Easypaisa wallet top-up instructions","easypaisa",channels?.Easypaisa)+Channel("Bank transfer wallet top-up instructions","bank",channels?.Bank)+Check("push","Send Android push alerts",prefs?.PushEnabled!=false)+Input("counters","Rider counter steps, rupees (one time)","text",string.IsNullOrWhiteSpace(prefs?.CounterSteps)?"10,20":prefs!.CounterSteps,"maxlength=40 placeholder=10,20"),"Save contact and alerts")));
         var index=Math.Clamp(page??0,0,10000);
         var admins=(await users.GetUsersInRoleAsync("Administrator")).Select(u=>u.Id).ToList();
         admins.AddRange((await users.GetUsersInRoleAsync(StaffAccess.Scoped)).Select(u=>u.Id));

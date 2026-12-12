@@ -40,8 +40,8 @@ public sealed partial class Rides
             var eligible=(await Eligible(quote)).Select(x=>x.Id).ToArray();
             var options=await (from o in RoundOffers(trip) join r in db.Set<Rider>() on o.RiderId equals r.AccountId
                 join a in db.Set<Account>() on o.RiderId equals a.Id join p in db.Set<Position>() on o.RiderId equals p.RiderId
-                where eligible.Contains(o.RiderId)&&o.State=="Proposed"&&o.Expires>DateTime.UtcNow
-                select new{o.Id,o.RiderId,o.Expires,a.Name,r.VehicleType,r.Plate,Position=p}).AsNoTracking().ToListAsync();
+                where eligible.Contains(o.RiderId)&&(o.State=="Proposed"||o.State=="Countered")&&o.Expires>DateTime.UtcNow
+                select new{o.Id,o.RiderId,o.Expires,o.CounterFare,a.Name,r.VehicleType,r.Plate,Position=p}).AsNoTracking().ToListAsync();
             if(options.Count>0){
                 var ids=options.Select(o=>o.RiderId).ToArray();
                 var history=await (from t in db.Set<Trip>() where t.RiderId.HasValue&&ids.Contains(t.RiderId.Value)&&t.State=="Completed"
@@ -54,14 +54,14 @@ public sealed partial class Rides
                     var route=await approach.ForPosition(o.Position,quote);
                     var stats=history.GetValueOrDefault(o.RiderId);
                     var suffix=o.Plate.Length>3?o.Plate[^3..]:"";
-                    return new Proposal(o.Id,o.Name,o.VehicleType,suffix.Length>0?"••• "+suffix:"",quote.Fare,
+                    return new Proposal(o.Id,o.Name,o.VehicleType,suffix.Length>0?"••• "+suffix:"",o.CounterFare??quote.Fare,
                         route?.Seconds,route?.Metres,route?.Provider,stats?.Mean==null?null:Math.Round(stats.Mean.Value,2),
                         stats?.Ratings??0,stats?.Completed??0,o.Expires);
                 }));
                 // Route calls can take several seconds. Recheck availability before returning the results.
                 var stillEligible=(await Eligible(quote)).Select(r=>r.Id).ToList();
                 var open=(await (from o in db.Set<Offer>() join t in db.Set<Trip>() on o.TripId equals t.Id
-                    where t.Id==id&&t.State=="Searching"&&o.State=="Proposed"&&o.Expires>DateTime.UtcNow&&t.Deadline>DateTime.UtcNow&&stillEligible.Contains(o.RiderId)
+                    where t.Id==id&&t.State=="Searching"&&(o.State=="Proposed"||o.State=="Countered")&&o.Expires>DateTime.UtcNow&&t.Deadline>DateTime.UtcNow&&stillEligible.Contains(o.RiderId)
                     select o.Id).ToListAsync()).ToHashSet();
                 result.AddRange(withEta.Where(o=>open.Contains(o.OfferId)));
             }
@@ -83,10 +83,11 @@ public sealed partial class Rides
         var trip=await Search(customer,id);
         var offer=await RoundOffers(trip).SingleOrDefaultAsync(o=>o.Id==offerId)??throw new RuleError("Rider offer unavailable.",404);
         if(offer.State=="Accepted"&&trip.RiderId==offer.RiderId)return trip;
-        if(trip.State!="Searching"||trip.Deadline<=Now||offer.State!="Proposed"||offer.Expires<=Now)
+        if(trip.State!="Searching"||trip.Deadline<=Now||offer.State is not ("Proposed" or "Countered")||offer.Expires<=Now)
             throw new RuleError("That offer has ended. Refresh the available riders.");
         var quote=(await db.Set<Quote>().FindAsync(trip.QuoteId))!;
         if(!(await Eligible(quote)).Any(r=>r.Id==offer.RiderId))throw new RuleError("This rider is no longer available.");
+        if(offer.CounterFare is long agreed && agreed!=quote.Fare)await ApplyAgreedFare(trip,quote,agreed,customer);
         return await Assign(trip,offer,customer);
     }
 

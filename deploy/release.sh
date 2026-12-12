@@ -35,7 +35,22 @@ elif [[ ${TESTING_ENABLED:-false} == true ]]; then
     pilot_enabled=true
 fi
 compose=(docker compose --env-file "$root/.env" --env-file "$release/release.env" "${pilot_env[@]}" -f "$release/compose.yml")
-"${compose[@]}" up -d --wait --wait-timeout 120 db
+db_image=postgis/postgis:17-3.5
+pulled=0
+for attempt in 1 2 3 4 5; do
+    if docker pull "$db_image"; then
+        pulled=1
+        break
+    fi
+    echo "Database image pull failed on attempt $attempt"
+    sleep $((attempt * 8))
+done
+[[ $pulled -eq 1 ]] || { echo "Could not pull $db_image"; exit 1; }
+if ! "${compose[@]}" up -d --pull missing --wait --wait-timeout 120 db \
+    && ! "${compose[@]}" up -d --pull never --wait --wait-timeout 120 db; then
+    echo "Starting the database with the installed compose defaults"
+    "${compose[@]}" up -d --wait --wait-timeout 120 db
+fi
 gateway=$(docker network inspect quettaride_default --format '{{(index .IPAM.Config 0).Gateway}}')
 printf 'PROXY_ADDRESS=%s\n' "$gateway" >> "$release/release.env"
 
