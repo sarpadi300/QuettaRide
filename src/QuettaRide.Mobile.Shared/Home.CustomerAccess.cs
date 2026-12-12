@@ -335,18 +335,15 @@ public partial class Home
         entry.TextChanged += (_, _) =>
         {
             var digits = new string((entry.Text ?? "").Where(char.IsDigit).Take(13).ToArray());
-            var text = digits.Length <= 5 ? digits
-                : digits.Length <= 12 ? digits[..5] + "-" + digits[5..]
-                : digits[..5] + "-" + digits[5..12] + "-" + digits[12..];
-            if ((entry.Text ?? "") == text) return;
+            if ((entry.Text ?? "") == digits) return;
             int mine = ++revision;
             entry.Dispatcher.Dispatch(() =>
             {
-                if (mine != revision || (entry.Text ?? "") == text) return;
+                if (mine != revision || (entry.Text ?? "") == digits) return;
                 try
                 {
-                    entry.Text = text;
-                    entry.CursorPosition = text.Length;
+                    entry.Text = digits;
+                    entry.CursorPosition = digits.Length;
                     entry.SelectionLength = 0;
                 }
                 catch (Exception) { }

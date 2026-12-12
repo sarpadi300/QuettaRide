@@ -9,7 +9,7 @@ internal static class BookingMap
     public static View Create(bool simulation, string address, JsonNode? pickup, JsonNode? destination,
         Action<double,double>? picked = null, JsonArray? zones = null, JsonNode? rider = null, bool fullScreen = false,
         JsonNode? previousRider = null, bool animateEntrance = true, JsonNode? selectedPoint = null,
-        TripMapFeed? feed=null, string vehicle="", string roadPath="", JsonNode? devicePoint=null, bool searching=false, string riderLabel="", bool mapChrome=true, bool bend=true)
+        TripMapFeed? feed=null, string vehicle="", string roadPath="", JsonNode? devicePoint=null, bool searching=false, string riderLabel="", bool mapChrome=true, bool bend=true, string leg="", bool bare=false)
     {
         bool urdu = Preferences.Get("urdu", false);
         var parts = new List<string> { picked == null ? "select=0" : "select=1", urdu ? "lang=ur" : "lang=en" };
@@ -27,6 +27,8 @@ internal static class BookingMap
         if(searching)parts.Add("search=1");
         if(bend)parts.Add("bend=1");
         if(!mapChrome)parts.Add("hud=0");
+        if(leg is "pickup" or "drop")parts.Add("leg="+leg);
+        parts.Add("roads=1");
         if(riderLabel.Length is >0 and <=80)parts.Add("who="+Uri.EscapeDataString(riderLabel));
         if(roadPath.Length is >0 and <=16000)parts.Add("road="+Uri.EscapeDataString(roadPath));
         Add("device",devicePoint);
@@ -73,8 +75,14 @@ internal static class BookingMap
             }
         };
         feed?.Attach(web);
+        SnapRoad(web, leg, roadPath, pickup, destination, rider, devicePoint);
         web.Source=url;
         web.HeightRequest=-1;
+        if (bare)
+        {
+            web.HeightRequest = 220;
+            return web;
+        }
         if (fullScreen) {
 #if PARTNER
             var expanded=new Grid();
@@ -122,7 +130,7 @@ internal static class BookingMap
                             $"window.quettaSetSelected && window.quettaSetSelected({lat:R},{lng:R},true)"));
                 }
                 full.Add(Create(simulation,address,pickup,destination,picked==null?null:Choose,zones,rider,true,
-                    selectedPoint: selectedPoint,feed:feed,vehicle:vehicle,roadPath:roadPath,devicePoint:devicePoint,searching:searching,riderLabel:riderLabel),0,1);
+                    selectedPoint: selectedPoint,feed:feed,vehicle:vehicle,roadPath:roadPath,devicePoint:devicePoint,searching:searching,riderLabel:riderLabel,mapChrome:mapChrome,bend:bend,leg:leg),0,1);
                 if(picked==null && pickup!=null && destination!=null)
                     full.Add(RouteSheet(urdu,pickup,destination),0,2);
                 if(feed!=null){
@@ -147,6 +155,61 @@ internal static class BookingMap
             foreach (var key in new[]{"lat","lng"})
                 parts.Add(prefix+(key=="lat"?"Lat":"Lng")+"="+point.Num(key).ToString("R",CultureInfo.InvariantCulture));
         }
+    }
+
+    static readonly System.Collections.Generic.Dictionary<string, string> roadCache = new();
+
+    static void SnapRoad(WebView web, string leg, string roadPath, JsonNode? pickup, JsonNode? destination, JsonNode? rider, JsonNode? devicePoint)
+    {
+        if (roadPath.Length > 0) return;
+        JsonNode? start = leg == "pickup" ? rider ?? devicePoint : pickup;
+        JsonNode? end = leg == "pickup" ? pickup : destination;
+        if (start == null || end == null) return;
+        double aLat = start.Num("lat"), aLng = start.Num("lng"), bLat = end.Num("lat"), bLng = end.Num("lng");
+        if (!double.IsFinite(aLat) || !double.IsFinite(bLat) || (Math.Abs(aLat - bLat) < 0.00001 && Math.Abs(aLng - bLng) < 0.00001)) return;
+        var pending = RoadLine(aLat, aLng, bLat, bLng);
+        web.Navigated += async (_, _) =>
+        {
+            try
+            {
+                var encoded = await pending;
+                if (web.Handler == null) return;
+                var script = encoded.Length == 0
+                    ? "window.quettaRoadMissed&&window.quettaRoadMissed()"
+                    : "window.quettaApplyRoad&&window.quettaApplyRoad(" + System.Text.Json.JsonSerializer.Serialize(encoded) + ")";
+                await web.EvaluateJavaScriptAsync(script);
+            }
+            catch (Exception) { }
+        };
+    }
+
+    static async Task<string> RoadLine(double aLat, double aLng, double bLat, double bLng)
+    {
+        string key = FormattableString.Invariant($"{aLat:0.0000},{aLng:0.0000},{bLat:0.0000},{bLng:0.0000}");
+        lock (roadCache) if (roadCache.TryGetValue(key, out var cached)) return cached;
+        try
+        {
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(6) };
+            var url = FormattableString.Invariant($"https://router.project-osrm.org/route/v1/driving/{aLng:0.######},{aLat:0.######};{bLng:0.######},{bLat:0.######}?overview=full&geometries=polyline");
+            using var response = await http.GetAsync(url);
+            if (!response.IsSuccessStatusCode) return "";
+            using var doc = System.Text.Json.JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            if (!doc.RootElement.TryGetProperty("routes", out var routes) || routes.GetArrayLength() == 0) return "";
+            var geometry = routes[0].TryGetProperty("geometry", out var line) ? line.GetString() ?? "" : "";
+            if (geometry.Length is < 21 or > 16000) return "";
+            return Remember(key, geometry);
+        }
+        catch (Exception) { return ""; }
+    }
+
+    static string Remember(string key, string geometry)
+    {
+        lock (roadCache)
+        {
+            if (roadCache.Count > 80) roadCache.Clear();
+            roadCache[key] = geometry;
+        }
+        return geometry;
     }
 
     static View RouteSheet(bool urdu,JsonNode pickup,JsonNode drop)

@@ -59,7 +59,7 @@ const rideTracking = (() => {
             const moving=old&&!stationary&&!stale&&elapsed>0&&elapsed<=45&&dist<=1000;
             clearTimeout(timer);
             const ticket=++frame;
-            last=target;button.hidden=false;label();
+            last=target;button.hidden=mapMotion.options.get('hud')==='0';label();
             if(moving)heading=(360+Math.atan2(east,north)*180/Math.PI)%360;
             else if(stale || !old || dist>1000)heading=null;
             if(moving)mapMotion.tween(650,p=>{

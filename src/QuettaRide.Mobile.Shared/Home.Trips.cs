@@ -100,7 +100,7 @@ public partial class Home
         {
             var accept = new Button
             {
-                Text = L("Accept PKR ", "قبول PKR ") + (fare / 100m).ToString("0.##"),
+                Text = "✓  " + L("Accept PKR ", "قبول PKR ") + (fare / 100m).ToString("0.##"),
                 BackgroundColor = C("#16A34A"), TextColor = Colors.White, FontAttributes = FontAttributes.Bold,
                 CornerRadius = 12, HeightRequest = 48, TextTransform = TextTransform.None
             };
@@ -124,7 +124,7 @@ public partial class Home
                     int increase = step;
                     var chip = new Button
                     {
-                        Text = "+" + increase + "   PKR " + ((fare / 100m) + increase).ToString("0.##"),
+                        Text = "+PKR " + increase,
                         BackgroundColor = C("#0F172A"), TextColor = C("#FBBF24"), BorderColor = C("#FBBF24"), BorderWidth = 1,
                         CornerRadius = 10, FontAttributes = FontAttributes.Bold, TextTransform = TextTransform.None
                     };
@@ -508,14 +508,14 @@ public partial class Home
             button.Clicked += (_, _) => _ = Run(act);
             return button;
         }
-        actions.Add(Act("☎  " + L("Call Customer", "صارف کو کال"), "#16A34A", () => phone.Length == 0 ? Task.CompletedTask : Dial(phone)));
-        actions.Add(Act(L("WhatsApp", "واٹس ایپ"), "#22C55E", async () =>
+        actions.Add(Act(L("Call", "کال"), "#15803D", () => phone.Length == 0 ? Task.CompletedTask : Dial(phone)));
+        actions.Add(Act(L("WhatsApp", "واٹس ایپ"), "#16A34A", async () =>
         {
             var digits = new string(phone.Where(char.IsDigit).ToArray());
             if (digits.Length == 0 || !await Launcher.Default.TryOpenAsync(new Uri("https://wa.me/" + digits)))
                 if (phone.Length > 0) await Dial(phone);
         }), 1, 0);
-        actions.Add(Act("💬  " + L("Chat", "چیٹ"), "#334155", () => OpenChat(id)), 2, 0);
+        actions.Add(Act(L("Chat", "چیٹ"), "#1E293B", () => OpenChat(id)), 2, 0);
         card.Add(actions);
         Body.Add(new Border
         {
@@ -527,40 +527,144 @@ public partial class Home
             Body.Add(new Label { Text = ride.Str("note"), TextColor = C("#CBD5E1") });
         if (ride["parcel"] is JsonNode parcel) ParcelDetails(ride, parcel);
         if (state == "Assigned")
-            SlideBar(L("Slide to Arrived at Pickup", "پک اپ پر پہنچنے کے لیے سلائیڈ"), () => UpdateTrip(id, "arrive"));
+            Body.Add(RideTap("✓  " + L("Arrived at Pickup", "پک اپ پر پہنچ گئے"), "#16A34A", "#FFFFFF", () => UpdateTrip(id, "arrive")));
         if (state == "Arrived")
-        {
-            if (pinTrip != id) { pinTrip = id; enteredPin = ""; }
-            var pin = Field(L("Customer PIN", "مسافر کا پن"), enteredPin ?? "", Keyboard.Numeric);
-            pin.FlowDirection = FlowDirection.LeftToRight;
-            pin.MaxLength = 4;
-            pin.TextColor = Colors.White;
-            pin.TextChanged += (_, e) => enteredPin = e.NewTextValue;
-            SlideBar(L("Slide to start the ride", "سفر شروع کرنے کے لیے سلائیڈ"), async () =>
-            {
-                if (pin.Text is not { Length: 4 })
-                {
-                    Feedback(L("Enter the four-digit PIN from your customer.", "مسافر کا چار ہندسوں والا پن درج کریں۔"), true);
-                    pin.Focus();
-                    return;
-                }
-                await UpdateTrip(id, "start", pin: pin.Text);
-            });
-        }
+            PinStart(id);
         if (state == "InProgress" && ride["parcel"] is JsonNode delivery)
             DeliveryControls(id, delivery);
         else if (state == "InProgress" && ride["manualPayment"] == null)
-            SlideBar(L("Slide to complete · ", "مکمل کرنے کے لیے سلائیڈ · ") + quote.Money("fare"), () => UpdateTrip(id, "complete"));
+            ConfirmComplete(id, quote);
         if (state == "InProgress" && ride["manualPayment"] is JsonNode manualPayment)
             DirectRidePayment(ride, manualPayment);
         if (state is "Assigned" or "Arrived")
-            Danger(L("Cancel ride", "سواری منسوخ کریں"), async () =>
+        {
+            var row = new Grid { ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Star) }, ColumnSpacing = 8, Margin = new Thickness(0, 8, 0, 0) };
+            row.Add(RideTap("✕  " + L("Cancel ride", "سواری منسوخ"), "#3F1D1D", "#FCA5A5", async () =>
             {
                 var reason = await DisplayPromptAsync(L("Cancel ride", "سواری منسوخ کریں"), L("Reason", "وجہ"),
                     L("Cancel ride", "سواری منسوخ کریں"), L("Keep ride", "سفر جاری رکھیں"), maxLength: 200);
                 if (!string.IsNullOrWhiteSpace(reason)) await UpdateTrip(id, "cancel", reason: reason);
+            }));
+            row.Add(RideTap(L("Report safety", "حفاظتی واقعہ"), "#111D32", "#CBD5E1", () => TripIncidents(id)), 1, 0);
+            Body.Add(row);
+        }
+        else if (state == "InProgress")
+            Body.Add(RideTap("⚠  " + L("Report a safety incident", "حفاظتی واقعہ رپورٹ کریں"), "#111D32", "#CBD5E1", () => TripIncidents(id)));
+    }
+
+    Button RideTap(string text, string background, string ink, Func<Task> act)
+    {
+        var button = new Button
+        {
+            Text = text, BackgroundColor = C(background), TextColor = C(ink), FontAttributes = FontAttributes.Bold,
+            CornerRadius = 12, HeightRequest = 48, TextTransform = TextTransform.None, FontSize = 14
+        };
+        button.Clicked += (_, _) => _ = Run(act);
+        return button;
+    }
+
+    void PinStart(string id)
+    {
+        if (pinTrip != id) { pinTrip = id; enteredPin = ""; }
+        var boxes = new Entry[4];
+        var row = new HorizontalStackLayout { Spacing = 10, HorizontalOptions = LayoutOptions.Center };
+        var start = RideTap("✓  " + L("Verify PIN & Start Ride", "پن دیکھیں اور سفر شروع کریں"), "#16A34A", "#FFFFFF", async () =>
+        {
+            var pin = string.Concat(boxes.Select(box => box.Text));
+            if (pin.Length != 4)
+            {
+                Feedback(L("Enter the four-digit PIN from your customer.", "مسافر کا چار ہندسوں والا پن درج کریں۔"), true);
+                boxes[0].Focus();
+                return;
+            }
+            await UpdateTrip(id, "start", pin: pin);
+        });
+        start.IsEnabled = false;
+        start.Opacity = 0.45;
+        void Paint()
+        {
+            enteredPin = string.Concat(boxes.Select(box => box.Text));
+            bool ready = enteredPin.Length == 4;
+            start.IsEnabled = ready;
+            start.Opacity = ready ? 1 : 0.45;
+        }
+        for (int i = 0; i < 4; i++)
+        {
+            int index = i;
+            var box = new Entry
+            {
+                Keyboard = Keyboard.Numeric, MaxLength = 1, FontSize = 22, FontAttributes = FontAttributes.Bold,
+                HorizontalTextAlignment = TextAlignment.Center, TextColor = Colors.White, BackgroundColor = C("#080E1A"),
+                WidthRequest = 46, HeightRequest = 48, FlowDirection = FlowDirection.LeftToRight
+            };
+            boxes[i] = box;
+            int revision = 0;
+            box.TextChanged += (_, _) =>
+            {
+                var digit = new string((box.Text ?? "").Where(char.IsDigit).Take(1).ToArray());
+                if ((box.Text ?? "") != digit)
+                {
+                    int mine = ++revision;
+                    box.Dispatcher.Dispatch(() =>
+                    {
+                        if (mine != revision) return;
+                        try { box.Text = digit; box.CursorPosition = digit.Length; } catch (Exception) { }
+                    });
+                    return;
+                }
+                Paint();
+                if (digit.Length == 1 && index < 3) boxes[index + 1].Focus();
+            };
+            row.Add(new Border
+            {
+                Content = box, BackgroundColor = C("#080E1A"), Stroke = C("#334155"), StrokeThickness = 1.5,
+                WidthRequest = 46, HeightRequest = 48, Padding = 0, StrokeShape = new RoundRectangle { CornerRadius = 10 }
             });
-        Button(L("Report a safety incident", "حفاظتی واقعہ رپورٹ کریں"), () => TripIncidents(id), secondary: true);
+        }
+        var card = new VerticalStackLayout { Spacing = 12, Padding = new Thickness(12, 14) };
+        card.Add(new Label { Text = L("CUSTOMER VERIFICATION PIN", "مسافر کا تصدیقی پن"), FontSize = 11, TextColor = C("#94A3B8"), HorizontalTextAlignment = TextAlignment.Center });
+        card.Add(row);
+        card.Add(start);
+        Body.Add(new Border
+        {
+            Content = card, BackgroundColor = C("#111D32"), Stroke = C("#1E293B"), StrokeThickness = 1, Margin = new Thickness(0, 8, 0, 0),
+            StrokeShape = new RoundRectangle { CornerRadius = 14 }
+        });
+    }
+
+    void ConfirmComplete(string id, JsonNode quote)
+    {
+        string money = quote.Money("fare");
+        string ready = "✓  " + L("Complete Ride · Collect ", "سفر مکمل · وصول ") + money;
+        string again = L("Tap again to confirm ", "تصدیق کے لیے دوبارہ دبائیں ") + money;
+        bool armed = false;
+        var button = new Button
+        {
+            Text = ready, BackgroundColor = C("#16A34A"), TextColor = Colors.White, FontAttributes = FontAttributes.Bold,
+            CornerRadius = 12, HeightRequest = 50, TextTransform = TextTransform.None, FontSize = 15, Margin = new Thickness(0, 8, 0, 0)
+        };
+        button.Clicked += (_, _) =>
+        {
+            if (!armed)
+            {
+                armed = true;
+                button.Text = again;
+                button.BackgroundColor = C("#D97706");
+                button.TextColor = C("#FFFBEB");
+                _ = Task.Delay(3500).ContinueWith(_ => MainThread.BeginInvokeOnMainThread(() =>
+                {
+                    if (!armed) return;
+                    armed = false;
+                    button.Text = ready;
+                    button.BackgroundColor = C("#16A34A");
+                    button.TextColor = Colors.White;
+                }));
+                return;
+            }
+            armed = false;
+            _ = Run(() => UpdateTrip(id, "complete"));
+        };
+        Body.Add(button);
     }
 
     void SlideBar(string label, Func<Task> act)

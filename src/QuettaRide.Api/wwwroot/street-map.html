@@ -16,7 +16,7 @@ html{color-scheme:light}#map{background-color:#e7eaee;background-image:linear-gr
 .pick .badge{--tint:#16A34A}.drop .badge{--tint:#DC2626}.device .badge{--tint:#173766}
 .halo{position:absolute;left:-18px;top:-18px;width:36px;height:36px;border:2px solid #1f3f70;border-radius:50%;opacity:0}
 nav{gap:0;border:1px solid #95a2b6;border-radius:13px;overflow:hidden;box-shadow:0 2px 8px #14352825}nav button{border:0;border-radius:0;height:44px;min-width:44px}nav button+button{border-left:1px solid #d5dae2}button:focus-visible{outline:2px solid #23406b;outline-offset:-3px}
-#lineKey{position:absolute;left:6px;bottom:3px;padding:3px 6px;border-radius:5px;background:#fffffff0;color:#28364b;font:11px system-ui}#lineKey:before{content:"";display:inline-block;vertical-align:middle;width:16px;border-top:2px dashed #344e74;margin-inline-end:4px}
+#lineKey{position:absolute;left:6px;bottom:3px;padding:3px 6px;border-radius:5px;background:#fffffff0;color:#28364b;font:11px system-ui}#lineKey:before{content:"";display:inline-block;vertical-align:middle;width:16px;border-top:2px dashed #344e74;margin-inline-end:4px}#lineKey.solid:before{border-top:3px solid #16A34A;width:18px}
 footer{border-radius:5px 0 0 0}#notice{border-radius:6px;bottom:22px;max-width:80%}
 #recenter{position:absolute;top:14px;right:12px;z-index:6;height:40px;min-width:0;padding:0 14px;border:0;border-radius:20px;background:#fff;color:#16A34A;font:700 13px system-ui;box-shadow:0 2px 10px #0002}
 .vehicleMark{width:34px;height:34px;display:block}
@@ -53,9 +53,12 @@ const pickName=args.get('hud')==='0'?tr('Device GPS','فون کا مقام'):tr(
 for(const [key,label,kind] of [['pick',pickName,'pick'],['drop',tr('Drop-off','منزل'),'drop'],['rider',args.has('stale')?tr('Last rider position','آخری مقام'):tr('Rider','رائیڈر'),'rider']]){
  const p=mapMotion.point(key);if(p){points[key]=add(p.lat,p.lng,label,kind+(key==='rider'&&args.has('stale')?' stale':''));if(mapMotion.entrance)land(points[key]);}}
 for(const zone of args.getAll('zone').slice(0,100)){const [lat,lng,count]=zone.split(',').map(Number);if(Number.isInteger(count)&&count>0)add(lat,lng,String(count),'zone');}
-const hasGuide=!!(points.pick && points.drop && (points.pick.xy[0]!==points.drop.xy[0] || points.pick.xy[1]!==points.drop.xy[1]));
+const toPickupLeg=args.get('leg')==='pickup';
+if(toPickupLeg && points.drop) points.drop.el.style.display='none';
+const hasGuide=!toPickupLeg && !!(points.pick && points.drop && (points.pick.xy[0]!==points.drop.xy[0] || points.pick.xy[1]!==points.drop.xy[1]));
 const roadPts=rideTracking.roadPath(args.get('road')||'');
-if(roadPts.length<2 && args.get('bend')==='1'){
+const wantRoad=args.get('roads')==='1';
+if(roadPts.length<2 && args.get('bend')==='1' && !wantRoad && !toPickupLeg){
  const a=mapMotion.point('pick'), b=mapMotion.point('drop');
  if(a && b && (a.lat!==b.lat || a.lng!==b.lng)){
   const mx=(a.lat+b.lat)/2, my=(a.lng+b.lng)/2, dLat=b.lat-a.lat, dLng=b.lng-a.lng;
@@ -63,26 +66,47 @@ if(roadPts.length<2 && args.get('bend')==='1'){
   for(let i=0;i<=8;i++){const t=i/8,u=1-t;roadPts.push({lat:u*u*a.lat+2*u*t*cx+t*t*b.lat,lng:u*u*a.lng+2*u*t*cy+t*t*b.lng});}
  }
 }
-const roadLine=roadPts.length>1?document.createElementNS('http://www.w3.org/2000/svg','polyline'):null;
-const roadShade=roadPts.length>1?document.createElementNS('http://www.w3.org/2000/svg','polyline'):null;
-if(roadLine){
- roadShade.setAttribute('fill','none');roadShade.setAttribute('stroke','#bbf7d0');roadShade.setAttribute('stroke-width','10');roadShade.setAttribute('stroke-linecap','round');roadShade.setAttribute('stroke-linejoin','round');
- roadLine.setAttribute('fill','none');roadLine.setAttribute('stroke','#16A34A');roadLine.setAttribute('stroke-width','5');roadLine.setAttribute('stroke-linecap','round');roadLine.setAttribute('stroke-linejoin','round');
- const ns='http://www.w3.org/2000/svg',defs=document.createElementNS(ns,'defs'),marker=document.createElementNS(ns,'marker');
- marker.id='roadArrow';marker.setAttribute('viewBox','0 0 10 10');marker.setAttribute('refX','5');marker.setAttribute('refY','5');marker.setAttribute('markerWidth','7');marker.setAttribute('markerHeight','7');marker.setAttribute('orient','auto');
- const head=document.createElementNS(ns,'path');head.setAttribute('d','M 0 1 L 10 5 L 0 9 z');head.setAttribute('fill','#14532d');marker.append(head);defs.append(marker);
- const roadArrows=document.createElementNS(ns,'polyline');
- roadArrows.setAttribute('fill','none');roadArrows.setAttribute('stroke','none');roadArrows.setAttribute('marker-mid','url(#roadArrow)');
- guide.append(defs,roadShade,roadLine,roadArrows);guideLine.style.display='none';
- window.quettaRoadArrows=roadArrows;
+let roadLine=null, roadShade=null;
+function showRoad(pts, real){
+ if(!pts || pts.length<2) return;
+ roadPts.length=0; for(const p of pts) roadPts.push(p);
+ if(!roadLine){
+  const ns='http://www.w3.org/2000/svg';
+  roadShade=document.createElementNS(ns,'polyline'); roadLine=document.createElementNS(ns,'polyline');
+  roadShade.setAttribute('fill','none');roadShade.setAttribute('stroke','#bbf7d0');roadShade.setAttribute('stroke-width','10');roadShade.setAttribute('stroke-linecap','round');roadShade.setAttribute('stroke-linejoin','round');
+  roadLine.setAttribute('fill','none');roadLine.setAttribute('stroke','#16A34A');roadLine.setAttribute('stroke-width','5');roadLine.setAttribute('stroke-linecap','round');roadLine.setAttribute('stroke-linejoin','round');
+  const defs=document.createElementNS(ns,'defs'),marker=document.createElementNS(ns,'marker');
+  marker.id='roadArrow';marker.setAttribute('viewBox','0 0 10 10');marker.setAttribute('refX','5');marker.setAttribute('refY','5');marker.setAttribute('markerWidth','7');marker.setAttribute('markerHeight','7');marker.setAttribute('orient','auto');
+  const head=document.createElementNS(ns,'path');head.setAttribute('d','M 0 1 L 10 5 L 0 9 z');head.setAttribute('fill','#14532d');marker.append(head);defs.append(marker);
+  const roadArrows=document.createElementNS(ns,'polyline');
+  roadArrows.setAttribute('fill','none');roadArrows.setAttribute('stroke','none');roadArrows.setAttribute('marker-mid','url(#roadArrow)');
+  guide.append(defs,roadShade,roadLine,roadArrows);guideLine.style.display='none';
+  window.quettaRoadArrows=roadArrows;
+ }
+ guide.style.display='';
+ if(real){lineKey.hidden=false;lineKey.textContent=tr('Road route','سڑک کا راستہ');if(lineKey.classList)lineKey.classList.add('solid');}
+ if(typeof draw==='function' && Number.isFinite(cx)) draw();
 }
+if(roadPts.length>1) showRoad(roadPts.slice(), args.get('road'));
 guide.style.display=(hasGuide||roadLine)?'':'none';
 lineKey.hidden=!(hasGuide&&!roadLine);lineKey.textContent=tr('Direct line','براہ راست فاصلہ');
+if(wantRoad && !roadLine){guideLine.style.display='none';lineKey.hidden=true;guide.style.display='none';}
+window.quettaApplyRoad=encoded=>{
+ const pts=rideTracking.roadPath(encoded||'');
+ if(pts.length>1) showRoad(pts, true);
+};
+window.quettaRoadMissed=()=>{
+ if(roadLine||!hasGuide) return;
+ guide.style.display=''; guideLine.style.display=''; lineKey.hidden=false; lineKey.classList.remove('solid');
+ lineKey.textContent=tr('Direct line','براہ راست فاصلہ');
+ if(lineKey.classList) lineKey.classList.remove('solid');
+ if(typeof draw==='function' && Number.isFinite(cx)) draw();
+};
 const rings=[];
 function pulseRings(anchor){
  if(args.get('search')!=='1'||!anchor)return;
  const ns='http://www.w3.org/2000/svg';
- [42,84,128].forEach((radius,i)=>{
+ [96,176,260].forEach((radius,i)=>{
   const ring=document.createElementNS(ns,'circle');
   ring.setAttribute('r',radius);ring.setAttribute('fill','rgba(0,168,107,.20)');ring.setAttribute('stroke','#00A86B');ring.setAttribute('stroke-width','2');
   ring.style.transformBox='fill-box';ring.style.transformOrigin='center';

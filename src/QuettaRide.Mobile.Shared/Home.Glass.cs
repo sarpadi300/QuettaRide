@@ -7,7 +7,7 @@ namespace QuettaRide.Mobile;
 public partial class Home
 {
     bool quoteMore;
-    long walletPaisa;
+    long walletPaisa, pendingDues;
     bool spendCredits = true;
     WebView? activeMap;
 
@@ -1069,37 +1069,30 @@ public partial class Home
         var prices = new Dictionary<string, Label>();
         sheet.Add(VehicleRow(classes, prices));
         var auto = new Label { FontSize = 14, TextColor = C("#374151"), VerticalOptions = LayoutOptions.Center };
-        var split = new Label { FontSize = 12, TextColor = C("#166534"), HorizontalTextAlignment = TextAlignment.Start };
-        var creditSwitch = new Switch { IsToggled = spendCredits, OnColor = C("#00A86B"), HorizontalOptions = LayoutOptions.End, VerticalOptions = LayoutOptions.Center };
-        var creditCopy = new VerticalStackLayout { Spacing = 1, VerticalOptions = LayoutOptions.Center };
-        creditCopy.Add(new Label { Text = L("Use wallet credits", "والیٹ کریڈٹ استعمال کریں"), FontSize = 14, FontAttributes = FontAttributes.Bold, TextColor = C("#14532D") });
-        creditCopy.Add(split);
-        var creditRow = new Grid
-        {
-            ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) },
-            ColumnSpacing = 8, IsVisible = false, Padding = new Thickness(2, 0)
-        };
-        creditRow.Add(creditCopy);
-        creditRow.Add(creditSwitch, 1, 0);
+        var split = new Label { FontSize = 13, FontAttributes = FontAttributes.Bold, TextColor = C("#166534"), HorizontalTextAlignment = TextAlignment.Center };
+        Label deducted = null!, remain = null!;
+        var creditSwitch = new Switch { IsToggled = spendCredits, OnColor = C("#16A34A"), HorizontalOptions = LayoutOptions.End, VerticalOptions = LayoutOptions.Center };
         Button go = null!;
         void PaintFare(long fare)
         {
             auto.Text = L("Auto accept offers at Rs. ", "اس کرایے پر خود قبول کریں Rs. ") + Rupees(fare);
             if (prices.TryGetValue(vehicle, out var price)) price.Text = Rupees(fare);
-            bool canCredit = chosenPayment == "Cash" && billingCompanyId == null && walletPaisa > 0;
+            bool cash = chosenPayment == "Cash" && billingCompanyId == null;
+            bool canCredit = cash && walletPaisa > 0;
             long credit = canCredit && spendCredits ? Math.Min(walletPaisa, fare) : 0;
             long due = fare - credit;
             if (go != null)
                 go.Text = service == "Parcel"
-                    ? L("Book parcel", "پارسل بک کریں") + " · Rs. " + Rupees(due)
-                    : "Go · Rs. " + Rupees(due);
-            creditRow.IsVisible = canCredit;
-            if (!canCredit) return;
-            split.Text = !spendCredits
-                ? L("Credits off. Pay the full cash fare.", "کریڈٹ بند۔ پورا کرایہ نقد دیں۔")
+                    ? L("Book parcel", "پارسل بک کریں") + " · Rs. " + Rupees(fare)
+                    : "Go · Rs. " + Rupees(fare);
+            string payWord = cash ? L("cash", "نقد") : L("online", "آن لائن");
+            split.Text = !canCredit || !spendCredits
+                ? L("Pay ", "ادا کریں ") + payWord + " Rs. " + Rupees(fare)
                 : due <= 0
                     ? L("Credits cover this fare. Payable Rs. 0.", "کریڈٹ پورا کرایہ ہے۔ واجب Rs. 0۔")
-                    : L("Credits Rs. ", "کریڈٹ Rs. ") + Rupees(credit) + L(" off · payable Rs. ", " کم · واجب Rs. ") + Rupees(due);
+                    : L("Credits Rs. ", "کریڈٹ Rs. ") + Rupees(credit) + L(" · Pay ", " · ادا ") + payWord + " Rs. " + Rupees(due);
+            if (deducted != null) deducted.Text = "-Rs. " + Rupees(credit);
+            if (remain != null) remain.Text = "Rs. " + Rupees(canCredit && spendCredits ? due : fare);
         }
         creditSwitch.Toggled += (_, _) =>
         {
@@ -1107,20 +1100,95 @@ public partial class Home
             PaintFare(offeredFarePaisa ?? (long)estimate.Num("fare"));
         };
         go = BookAction(Rupees(offeredFarePaisa ?? (long)estimate.Num("fare")));
-        sheet.Add(creditRow);
         sheet.Add(FareBand(estimate, PaintFare, go: go));
+        sheet.Add(split);
         var accept = new Grid { ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) } };
         accept.Add(auto);
         accept.Add(AcceptToggle(), 1, 0);
         sheet.Add(accept);
+        sheet.Add(PayPills());
+        var creditCard = new VerticalStackLayout { Spacing = 6 };
+        var creditHead = new Grid { ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) } };
+        creditHead.Add(new Label { Text = L("Use Credit / Bonus", "کریڈٹ / بونس استعمال کریں"), FontSize = 14, FontAttributes = FontAttributes.Bold, TextColor = C("#14532D"), VerticalOptions = LayoutOptions.Center });
+        creditHead.Add(creditSwitch, 1, 0);
+        creditCard.Add(creditHead);
+        var creditBody = new Grid { ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) } };
+        var creditFacts = new VerticalStackLayout { Spacing = 4 };
+        var deductedRow = new HorizontalStackLayout { Spacing = 4 };
+        deductedRow.Add(new Label { Text = L("Available Rs. ", "دستیاب Rs. ") + Rupees(walletPaisa) + " ·", FontSize = 12, TextColor = C("#166534"), VerticalOptions = LayoutOptions.Center });
+        deducted = new Label { Text = "-Rs. 0", FontSize = 12, FontAttributes = FontAttributes.Bold, TextColor = C("#166534"), VerticalOptions = LayoutOptions.Center };
+        deductedRow.Add(deducted);
+        creditFacts.Add(deductedRow);
+        var duePill = new Border
+        {
+            Content = new Label { Text = L("Pending debit / dues: +Rs. ", "واجب باقی: +Rs. ") + Rupees(pendingDues), FontSize = 11, FontAttributes = FontAttributes.Bold, TextColor = C(pendingDues > 0 ? "#B91C1C" : "#B45309") },
+            BackgroundColor = C(pendingDues > 0 ? "#FEE2E2" : "#FEF3C7"), StrokeThickness = 0, Padding = new Thickness(8, 3),
+            HorizontalOptions = LayoutOptions.Start, StrokeShape = new RoundRectangle { CornerRadius = 6 }
+        };
+        creditFacts.Add(duePill);
+        var remainCol = new VerticalStackLayout { Spacing = 0 };
+        remainCol.Add(new Label { Text = L("Remaining to Pay", "باقی ادائیگی"), FontSize = 10, TextColor = C("#64748B"), HorizontalTextAlignment = TextAlignment.End });
+        remain = new Label { Text = "Rs. 0", FontSize = 16, FontAttributes = FontAttributes.Bold, TextColor = C("#0F172A"), HorizontalTextAlignment = TextAlignment.End };
+        remainCol.Add(remain);
+        creditBody.Add(creditFacts);
+        creditBody.Add(remainCol, 1, 0);
+        creditCard.Add(creditBody);
+        var creditHost = new Border
+        {
+            Content = creditCard, BackgroundColor = C("#F0FDF4"), Stroke = C("#BBF7D0"), StrokeThickness = 1, Padding = new Thickness(12, 10),
+            IsVisible = chosenPayment == "Cash" && billingCompanyId == null,
+            StrokeShape = new RoundRectangle { CornerRadius = 12 }
+        };
+        sheet.Add(creditHost);
         PaintFare(offeredFarePaisa ?? (long)estimate.Num("fare"));
         if (service == "Parcel") ParcelFields(sheet);
-        var more = new Button { Text = quoteMore ? L("Hide options", "اختیارات چھپائیں") : L("More options", "مزید اختیارات"), BackgroundColor = Colors.Transparent, TextColor = C("#9CA3AF"), FontSize = 13 };
+        var more = new Button { Text = quoteMore ? L("Hide options ▲", "اختیارات چھپائیں") : L("More options", "مزید اختیارات"), BackgroundColor = Colors.Transparent, TextColor = C("#475569"), FontSize = 13, FontAttributes = FontAttributes.Bold };
         more.Clicked += (_, _) => { quoteMore = !quoteMore; ShowQuote(); };
         sheet.Add(more);
         if (quoteMore) ExtraQuoteOptions(sheet);
         root.Add(new ScrollView { MaximumHeightRequest = 460, Content = sheet }, 0, 1);
         Stage.Add(root);
+    }
+
+    View PayPills()
+    {
+        var wrap = new VerticalStackLayout { Spacing = 6 };
+        wrap.Add(new Label { Text = L("Payment Method", "ادائیگی کا طریقہ"), FontSize = 12, FontAttributes = FontAttributes.Bold, TextColor = C("#475569") });
+        var row = new Grid { ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(new GridLength(1.3, GridUnitType.Star)) }, ColumnSpacing = 8 };
+        bool cash = chosenPayment == "Cash";
+        row.Add(PayPill(L("Cash", "نقد"), cash, () => ChoosePay("Cash")));
+        row.Add(PayPill(L("Online / Mobile Wallet", "آن لائن / موبائل والیٹ"), !cash, () => ChoosePay(OnlinePay())), 1, 0);
+        wrap.Add(row);
+        return wrap;
+    }
+
+    Button PayPill(string text, bool on, Action pick)
+    {
+        var button = new Button
+        {
+            Text = text, FontSize = 12, FontAttributes = FontAttributes.Bold, TextTransform = TextTransform.None,
+            CornerRadius = 10, HeightRequest = 40, BackgroundColor = on ? C("#16A34A") : C("#F8FAFC"),
+            TextColor = on ? Colors.White : C("#334155"), BorderColor = on ? C("#16A34A") : C("#CBD5E1"), BorderWidth = 1
+        };
+        button.Clicked += (_, _) => pick();
+        return button;
+    }
+
+    void ChoosePay(string method) => _ = Run(async () =>
+    {
+        if (chosenPayment == method) return;
+        chosenPayment = method;
+        if (method == "Cash") await RefreshWallet();
+        ShowQuote();
+    });
+
+    string OnlinePay()
+    {
+        var listed = ManualRideMethods()?.FirstOrDefault(method => method != "Cash");
+        if (!string.IsNullOrEmpty(listed)) return listed;
+        foreach (var method in new[] { "JazzCash", "Easypaisa", "Bank" })
+            if (PaymentInstructions(method).Length > 0) return method;
+        return "Wallet";
     }
 
     View RouteCapsule(string from, string to, Action edit)
@@ -1404,26 +1472,28 @@ public partial class Home
 
     void ExtraQuoteOptions(VerticalStackLayout sheet)
     {
-        var promo = Field(L("Promo code (optional)", "پرومو کوڈ"), bookingPromo, null, sheet);
+        var promo = QuoteInput(L("Promo code (optional)", "پرومو کوڈ"), bookingPromo, sheet);
         promo.MaxLength = 32;
         promo.TextChanged += (_, e) => bookingPromo = e.NewTextValue ?? "";
         promo.Unfocused += (_, _) => { if (bookingPromo.Trim() != quotedPromo) _ = Run(RequestOffer); };
-        var pickupNote = Field(L("Pickup note (optional)", "پک اپ کی ہدایت"), note, null, sheet);
+        var pickupNote = QuoteInput(L("Pickup note (optional) e.g. Wait at main gate", "پک اپ نوٹ، مثلاً گیٹ پر انتظار"), note, sheet);
         pickupNote.MaxLength = 120;
         pickupNote.TextChanged += (_, e) => note = e.NewTextValue ?? "";
         var who = new Button
         {
             Text = otherPassenger ? L("Book for myself", "اپنے لیے بک کریں") : L("Book for someone else", "کسی اور کے لیے"),
-            BackgroundColor = C("#F3F4F6"), TextColor = C("#374151"), CornerRadius = 12, TextTransform = TextTransform.None
+            BackgroundColor = C("#F1F5F9"), TextColor = C("#0F172A"), BorderColor = C("#CBD5E1"), BorderWidth = 1,
+            CornerRadius = 10, HeightRequest = 44, FontAttributes = FontAttributes.Bold, TextTransform = TextTransform.None
         };
         who.Clicked += (_, _) => { otherPassenger = !otherPassenger; ShowQuote(); };
         sheet.Add(who);
         if (otherPassenger)
         {
-            var name = Field(L("Passenger name", "مسافر کا نام"), passengerName, null, sheet);
+            var name = QuoteInput(L("Passenger name", "مسافر کا نام"), passengerName, sheet);
             name.MaxLength = 80;
             name.TextChanged += (_, e) => passengerName = e.NewTextValue ?? "";
-            var phone = Field(L("Passenger mobile number", "مسافر کا موبائل"), passengerPhone, Keyboard.Telephone, sheet);
+            var phone = QuoteInput(L("Passenger mobile number", "مسافر کا موبائل"), passengerPhone, sheet);
+            phone.Keyboard = Keyboard.Telephone;
             phone.MaxLength = 20;
             phone.TextChanged += (_, e) => passengerPhone = e.NewTextValue ?? "";
         }
@@ -1441,6 +1511,22 @@ public partial class Home
             };
             sheet.Add(picker);
         }
+    }
+
+    Entry QuoteInput(string placeholder, string value, Layout host)
+    {
+        var entry = new Entry
+        {
+            Text = value, Placeholder = placeholder, FontSize = 14, TextColor = C("#0F172A"), PlaceholderColor = C("#64748B"),
+            BackgroundColor = C("#F8FAFC"), HeightRequest = 44
+        };
+        fields.Add(entry);
+        host.Add(new Border
+        {
+            Content = entry, BackgroundColor = C("#F8FAFC"), Stroke = C("#CBD5E1"), StrokeThickness = 1.5,
+            Padding = new Thickness(10, 0), StrokeShape = new RoundRectangle { CornerRadius = 10 }
+        });
+        return entry;
     }
 
     async Task ConfirmBooking()
@@ -1965,17 +2051,16 @@ public partial class Home
         var offers = new VerticalStackLayout { VerticalOptions = LayoutOptions.End, Margin = new Thickness(10, 0, 10, 10) };
         CounterStack(ride, offers);
         if (offers.Children.Count > 0) root.Add(offers);
-        var sheet = new VerticalStackLayout { Spacing = 10, Padding = new Thickness(16, 16, 16, 22), BackgroundColor = Colors.White };
-        var ring = new Border
+        var sheet = new VerticalStackLayout { Spacing = 8, Padding = new Thickness(16, 12, 16, 18), BackgroundColor = Colors.White };
+        int viewers = Math.Max(0, (int)ride.Num("viewers"));
+        sheet.Add(new Label { Text = L("Searching / matching the rider", "رائیڈر تلاش ہو رہا ہے"), FontSize = 16, FontAttributes = FontAttributes.Bold, HorizontalTextAlignment = TextAlignment.Center, TextColor = C("#111827") });
+        sheet.Add(new Label
         {
-            WidthRequest = 88, HeightRequest = 88, StrokeThickness = 3, Stroke = C("#16A34A"), BackgroundColor = C("#ECFDF5"),
-            HorizontalOptions = LayoutOptions.Center, StrokeShape = new RoundRectangle { CornerRadius = 44 },
-            Content = new Label { Text = Math.Max(0, (int)ride.Num("viewers")).ToString(), FontSize = 28, FontAttributes = FontAttributes.Bold, TextColor = C("#166534"), HorizontalTextAlignment = TextAlignment.Center, VerticalTextAlignment = TextAlignment.Center }
-        };
-        sheet.Add(ring);
-        _ = Pulse(ring);
-        sheet.Add(new Label { Text = L("Searching / matching the rider", "رائیڈر تلاش ہو رہا ہے"), FontSize = 16, HorizontalTextAlignment = TextAlignment.Center, TextColor = C("#374151") });
-        sheet.Add(new Label { Text = L("Riders looking at this ride", "رائیڈر اس سواری کو دیکھ رہے ہیں"), FontSize = 12, HorizontalTextAlignment = TextAlignment.Center, TextColor = C("#6B7280") });
+            Text = viewers == 1
+                ? L("1 Rider looking at this ride", "1 رائیڈر یہ سواری دیکھ رہا ہے")
+                : viewers + L(" Riders looking at this ride", " رائیڈر یہ سواری دیکھ رہے ہیں"),
+            FontSize = 13, HorizontalTextAlignment = TextAlignment.Center, TextColor = C("#6B7280")
+        });
         {
             var pay = new Label { FontSize = 14, FontAttributes = FontAttributes.Bold, TextColor = C("#166534"), HorizontalTextAlignment = TextAlignment.Center };
             string YouPay(long fare)

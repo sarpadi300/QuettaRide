@@ -49,8 +49,14 @@ public partial class Home
 
     async Task RefreshWallet()
     {
-        try { walletPaisa = (long)(await api.Call("wallet")).Num("available"); }
-        catch (Exception) { walletPaisa = 0; }
+        try
+        {
+            var wallet = await api.Call("wallet");
+            walletPaisa = (long)wallet.Num("available");
+            long posted = (long)wallet.Num("balance");
+            pendingDues = posted < 0 ? -posted : 0;
+        }
+        catch (Exception) { walletPaisa = 0; pendingDues = 0; }
     }
 
     Func<JsonNode, Task>? addressPicked;
@@ -74,11 +80,31 @@ public partial class Home
         if(tripId!=null && trackingMap?.TripId!=tripId)trackingMap=new TripMapFeed(tripId);
         var feed=tripId==null?null:trackingMap;
         feed?.Update(rider);
-        Body.Add(Panel(BookingMap.Create(DevelopmentMap, api.Address, from, to, rider: rider,
-            previousRider: previous, animateEntrance: !sameTrip,feed:feed,vehicle:quote.Str("vehicleType"),roadPath:quote.Str("roadPath"),riderLabel:riderLabel), 0));
-        if (!directions) return;
+        string leg = Partner && state is "Assigned" or "Arrived" ? "pickup" : "";
+        bool bare = Partner && !directions;
+        var map = BookingMap.Create(DevelopmentMap, api.Address, from, to, rider: rider,
+            previousRider: previous, animateEntrance: !sameTrip,feed:feed,vehicle:quote.Str("vehicleType"),roadPath:quote.Str("roadPath"),riderLabel:riderLabel,leg:leg,bare:bare,mapChrome:!bare);
+        if (bare && map is WebView web)
+        {
+            var frame = new Grid { HeightRequest = 220 };
+            frame.Add(web);
+            var tools = new HorizontalStackLayout { Spacing = 6, HorizontalOptions = LayoutOptions.End, VerticalOptions = LayoutOptions.End, Margin = new Thickness(8) };
+            tools.Add(MapDot("◎", async () =>
+            {
+                if (web.Handler != null) await web.EvaluateJavaScriptAsync("document.getElementById('recenter')&&document.getElementById('recenter').click()");
+            }));
+            tools.Add(MapDot("⛶", () => OpenRoadMap(from, to, rider, quote, leg, riderLabel)));
+            frame.Add(tools);
+            Body.Add(new Border
+            {
+                Content = frame, Padding = 0, HeightRequest = 220, BackgroundColor = C("#1E293B"), Stroke = C("#1E293B"), StrokeThickness = 0,
+                StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 14 }
+            });
+        }
+        else Body.Add(Panel(map, 0));
+        if (!directions && !Partner) return;
         bool toPickup=Partner && state is "Assigned" or "Arrived";
-        Link(toPickup?L("Navigate to pickup","پک اپ تک راستہ"):L("Road directions","سڑک کا راستہ"), L("Open in Google Maps","گوگل میپس میں کھولیں"), async () =>
+        Link(toPickup?L("Navigate to pickup","پک اپ تک راستہ"):L("Open in Google Maps","گوگل میپس میں کھولیں"), L("Turn by turn","موڑ در موڑ"), async () =>
         {
             var mode=quote.Str("vehicleType")=="Bike"?"two-wheeler":"driving";
             var target=toPickup?from:to;
@@ -86,6 +112,29 @@ public partial class Home
             var url=FormattableString.Invariant($"https://www.google.com/maps/dir/?api=1{origin}&destination={target.Num("lat"):R},{target.Num("lng"):R}&travelmode={mode}");
             await Launcher.Default.OpenAsync(url);
         });
+    }
+
+    Button MapDot(string glyph, Func<Task> act)
+    {
+        var button = new Button
+        {
+            Text = glyph, FontSize = 16, TextColor = Colors.White, BackgroundColor = Color.FromRgba(15, 23, 42, 0.92),
+            WidthRequest = 36, HeightRequest = 36, CornerRadius = 18, Padding = 0, BorderColor = C("#334155"), BorderWidth = 1
+        };
+        button.Clicked += (_, _) => _ = Run(act);
+        return button;
+    }
+
+    async Task OpenRoadMap(JsonNode from, JsonNode to, JsonNode? rider, JsonNode quote, string leg, string riderLabel)
+    {
+        var close = new Button { Text = L("Back to ride", "سفر پر واپس"), TextColor = Colors.White, BackgroundColor = C("#111827") };
+        var full = new Grid { RowDefinitions = { new RowDefinition(GridLength.Auto), new RowDefinition(GridLength.Star) }, BackgroundColor = C("#0B1220") };
+        full.Add(close);
+        full.Add(BookingMap.Create(DevelopmentMap, api.Address, from, to, rider: rider, fullScreen: true, vehicle: quote.Str("vehicleType"),
+            roadPath: quote.Str("roadPath"), riderLabel: riderLabel, leg: leg, mapChrome: false), 0, 1);
+        var modal = new ContentPage { Content = full };
+        close.Clicked += async (_, _) => { if (modal.Navigation.ModalStack.LastOrDefault() == modal) await modal.Navigation.PopModalAsync(); };
+        await Navigation.PushModalAsync(modal);
     }
 
     PlaceSearch? placeSearch;
