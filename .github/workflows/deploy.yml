@@ -94,7 +94,7 @@ jobs:
           fi
           remote=(ssh -o StrictHostKeyChecking=yes -o BatchMode=yes -o ConnectTimeout=15 -o ServerAliveInterval=15 -o ServerAliveCountMax=40 "deploy@$VPS_HOST")
           echo "Freeing disk on the server before the copy"
-          timeout 4m "${remote[@]}" 'docker image prune -af >/dev/null 2>&1 || true; docker builder prune -af >/dev/null 2>&1 || true; find "$HOME/quetta-ride/releases" -type f \( -name api.tar -o -name api.tar.gz -o -name api.tar.gz.tmp \) -delete 2>/dev/null || true; df -h /'
+          timeout 4m "${remote[@]}" bash -s < deploy/free-disk.sh
           dir="quetta-ride/releases/$GITHUB_SHA"
           "${remote[@]}" "umask 077; mkdir -p '$dir'"
           tar -C deploy -czf - . | "${remote[@]}" "tar -xzf - -C '$dir'"

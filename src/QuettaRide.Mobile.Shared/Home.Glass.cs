@@ -1735,6 +1735,7 @@ public partial class Home
         placeSearch = search;
         var recentScroll = new ScrollView { Content = recent };
         var resultsScroll = new ScrollView { Content = results };
+        var body = new Grid();
         void Sync()
         {
             bool typing = searchTerm.Trim().Length > 0;
@@ -1757,7 +1758,6 @@ public partial class Home
             _ = search.Update(searchTerm, false, true);
         };
         entry.Completed += (_, _) => { placeTab = "area"; Sync(); _ = search.Update(searchTerm, true, true); };
-        var body = new Grid();
         mapLayer.Add(mapHost);
         mapLayer.Add(bubbleCard);
         mapLayer.Add(check);

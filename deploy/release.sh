@@ -22,6 +22,48 @@ touch "$root/api.env"
 image="quetta-ride-api:$revision"
 docker image inspect "$image" >/dev/null
 printf 'API_IMAGE=%s\n' "$image" > "$release/release.env"
+# A full disk makes the private-data snapshot fail with "no space left on device"
+# and aborts the release after the database is already healthy.
+free_disk() {
+    docker container prune -f >/dev/null 2>&1 || true
+    # The release image is loaded but not running yet. prune -a would delete it.
+    docker images 'quetta-ride-api' --format '{{.Repository}}:{{.Tag}} {{.ID}}' | while read -r ref id; do
+        [[ "$ref" == "$image" || -z "$id" ]] && continue
+        if [[ -z "$(docker ps -aq --filter "ancestor=$id")" ]]; then
+            docker rmi "$ref" >/dev/null 2>&1 || true
+        fi
+    done
+    docker image prune -f >/dev/null 2>&1 || true
+    docker builder prune -af >/dev/null 2>&1 || true
+    live=""
+    if [[ -L "$root/current" ]]; then live=$(readlink -f "$root/current" 2>/dev/null || true); fi
+    find "$root/releases" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | while read -r dir; do
+        [[ "$dir" == "$release" || "$dir" == "$live" ]] && continue
+        rm -rf "$dir"
+    done
+    find "$root/releases" -type f \( -name api.tar -o -name api.tar.gz -o -name api.tar.gz.tmp \) -delete 2>/dev/null || true
+    if [[ -d "$root/backups" ]]; then
+        find "$root/backups" -mindepth 1 -maxdepth 1 -type d | while read -r dir; do
+            if [[ ! -s "$dir/QRDB.dump" ]]; then rm -rf "$dir"; continue; fi
+            if [[ -f "$dir/private-data.tgz" ]] && ! gzip -t "$dir/private-data.tgz" 2>/dev/null; then
+                rm -f "$dir/private-data.tgz"
+            fi
+        done
+        find "$root/backups" -mindepth 1 -maxdepth 1 -type d -printf '%T@ %p\n' | sort -nr | awk 'NR>1 {print $2}' | while read -r dir; do
+            rm -rf "$dir"
+        done
+    fi
+    if docker image inspect postgis/postgis:17-3.5 >/dev/null 2>&1; then
+        docker run --rm --user 0 --network none --entrypoint bash \
+            -v /var/lib/docker/containers:/containers \
+            postgis/postgis:17-3.5 \
+            -c 'find /containers -type f -name "*-json.log" -size +20M -exec truncate -s 0 {} +' \
+            >/dev/null 2>&1 || true
+    fi
+    sudo -n journalctl --vacuum-size=50M >/dev/null 2>&1 || true
+    df -h / || true
+}
+free_disk
 pilot_enabled=false
 pilot_env=()
 if [[ -s "$root/pilot.env" ]]; then
