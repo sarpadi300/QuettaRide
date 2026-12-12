@@ -80,22 +80,40 @@ public partial class Home
             };
             chips.Add(chip);
         }
-        Chip("Good", "اچھا", false);
-        Chip("Polite", "مہذب", false);
-        Chip("Careful driving", "احتیاط سے چلانا", false);
-        Chip("Decent", "باوقار", false);
-        Chip("Satisfied", "مطمئن", false);
-        Chip("Bad", "برا", true);
-        Chip("Uncareful", "لاپرواہ", true);
-        Chip("Overspeed", "تیز رفتاری", true);
-        var comment = new Editor { Placeholder = L("Write an optional comment...", "اختیاری رائے لکھیں..."), HeightRequest = 80, MaxLength = 400, BackgroundColor = C("#F9FAFB") };
+        if (Partner)
+        {
+            Chip("Polite", "مہذب", false);
+            Chip("On time", "وقت پر", false);
+            Chip("Clear pin", "واضح پن", false);
+            Chip("Smooth payment", "آسان ادائیگی", false);
+            Chip("Respectful", "بااحترام", false);
+            Chip("Late pickup", "دیر سے پک اپ", true);
+            Chip("Wrong pin", "غلط پن", true);
+            Chip("Rude", "بدتمیز", true);
+        }
+        else
+        {
+            Chip("Good", "اچھا", false);
+            Chip("Polite", "مہذب", false);
+            Chip("Careful driving", "احتیاط سے چلانا", false);
+            Chip("Decent", "باوقار", false);
+            Chip("Satisfied", "مطمئن", false);
+            Chip("Bad", "برا", true);
+            Chip("Uncareful", "لاپرواہ", true);
+            Chip("Overspeed", "تیز رفتاری", true);
+        }
+        var comment = new Editor
+        {
+            Placeholder = Partner ? L("Add a comment (optional)...", "اختیاری رائے لکھیں...") : L("Write an optional comment...", "اختیاری رائے لکھیں..."),
+            HeightRequest = 80, MaxLength = 400, BackgroundColor = C("#F9FAFB")
+        };
         var skip = new Button { Text = L("Skip", "چھوڑیں"), BackgroundColor = C("#E5E7EB"), TextColor = C("#374151"), CornerRadius = 10, TextTransform = TextTransform.None };
         var submit = new Button { Text = L("Submit Feedback", "رائے بھیجیں"), BackgroundColor = C("#16A34A"), TextColor = Colors.White, CornerRadius = 10, FontAttributes = FontAttributes.Bold, TextTransform = TextTransform.None };
         skip.Clicked += (_, _) => { ClosePopup(); _ = Run(() => Dashboard()); };
         submit.Clicked += (_, _) => _ = Run(async () =>
         {
             int score = stars;
-            if (score == 0) score = picked.Any(word => word is "Bad" or "Uncareful" or "Overspeed") ? 2 : picked.Count > 0 ? 5 : 0;
+            if (score == 0) score = picked.Any(word => word is "Bad" or "Uncareful" or "Overspeed" or "Late pickup" or "Wrong pin" or "Rude") ? 2 : picked.Count > 0 ? 5 : 0;
             if (score == 0) throw new InvalidOperationException(L("Select a star or a word.", "ستارہ یا لفظ منتخب کریں۔"));
             var note = string.Join(", ", picked);
             if (!string.IsNullOrWhiteSpace(comment.Text)) note = (note.Length > 0 ? note + ". " : "") + comment.Text.Trim();
@@ -123,7 +141,7 @@ public partial class Home
                     new Label { Text = L("Ride Completed!", "سفر مکمل!"), FontSize = 22, FontAttributes = FontAttributes.Bold, TextColor = C("#111827"), HorizontalTextAlignment = TextAlignment.Center },
                     new Label { Text = "PKR " + Rupees(fare) + " · " + paid, FontSize = 13, TextColor = C("#166534"), HorizontalTextAlignment = TextAlignment.Center },
                     starRow,
-                    new Label { Text = L("How was your ride?", "سفر کیسا رہا؟"), FontSize = 16, FontAttributes = FontAttributes.Bold, TextColor = C("#111827") },
+                    new Label { Text = Partner ? L("How was the customer?", "صارف کیسا تھا؟") : L("How was your ride?", "سفر کیسا رہا؟"), FontSize = 16, FontAttributes = FontAttributes.Bold, TextColor = C("#111827"), HorizontalTextAlignment = TextAlignment.Center },
                     chips,
                     comment,
                     buttons

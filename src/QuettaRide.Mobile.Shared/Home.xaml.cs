@@ -171,55 +171,57 @@ public partial class Home : ContentPage
         AccountTab.Text = L("Account", "اکاؤنٹ");
     }
 
-    async void SwitchLanguage(object? sender, EventArgs e)
+    async void SwitchLanguage(object? sender, EventArgs e) => await Run(ApplyLanguage);
+
+    async Task ApplyLanguage()
     {
-        await Run(async () =>
+        var drafts = fields.Select(entry => entry.Text).ToArray();
+        string prior = screen;
+        ur = !ur;
+        Preferences.Set("urdu", ur);
+        SetLanguage();
+        switch (screen)
         {
-            var drafts = fields.Select(entry => entry.Text).ToArray();
-            string prior = screen;
-            ur = !ur;
-            Preferences.Set("urdu", ur);
-            SetLanguage();
-            switch (screen)
-            {
-                case "code": VerifyNumber(); break;
-                case "smslogin": PhoneLogin(); break;
-                case "signup": CustomerLogin(true); break;
-                case "accountdetails": CustomerAccountDetails(); break;
-                case "recovery": CustomerRecovery(false); break;
-                case "reset": CustomerRecovery(true); break;
-                case var view when view.StartsWith("batch", StringComparison.Ordinal) && batchRedraw != null:
-                    await batchRedraw(); break;
-                case "search": await Choose(choosingOrigin, true); break;
-                case "quote": ShowQuote(); break;
-                case "shops": await ShopHome(); break;
-                case "commutes": await CommuteHome(commutePage); break;
-                case "commutemanifest" when manifestDeparture!=null: await CommuteManifest(manifestDeparture); break;
-                case "wallet": await WalletHome(); break;
-                case "bookings": await BookingsHome(); break;
-                case "stops": EditStops(); break;
-                case "saved": await SavedPlaces(); break;
-                case "contact": await ContactUs(); break;
-                case "payment-choice": await PaymentOptions(); break;
-                case "shopcart": await ShopCart(); break;
-                case "shopreview": ShopReview(); break;
-                case "instalmentconsent": InstalmentConsent(); break;
-                case "instalments": await InstalmentHistory(); break;
-                case "instalmentdetail": await InstalmentDetails(instalmentId); break;
-                case "ordercontents": await OrderContents(basketTripId); break;
-                case "history": await History(); break;
-                case "menu": await CustomerProfile(); break;
-                case "profile": await Account(); break;
-                case "earnings": await Earnings(); break;
-                case "training": await Training(true); break;
-                case "detail": await Details(detailId); break;
-                case "chat": await OpenChat(chatId); break;
-                case "loading": OpeningRide(currentTitle); break;
-                default: if (api.LoggedIn) await Dashboard(); else Login(); break;
-            }
-            if (screen == prior && fields.Count == drafts.Length)
-                for (int i = 0; i < drafts.Length; i++) fields[i].Text = drafts[i];
-        });
+            case "code": VerifyNumber(); break;
+            case "smslogin": PhoneLogin(); break;
+            case "signup": CustomerLogin(true); break;
+            case "accountdetails": CustomerAccountDetails(); break;
+            case "recovery": CustomerRecovery(false); break;
+            case "reset": CustomerRecovery(true); break;
+            case var view when view.StartsWith("batch", StringComparison.Ordinal) && batchRedraw != null:
+                await batchRedraw(); break;
+            case "search": await Choose(choosingOrigin, true); break;
+            case "quote": ShowQuote(); break;
+            case "shops": await ShopHome(); break;
+            case "commutes": await CommuteHome(commutePage); break;
+            case "commutemanifest" when manifestDeparture!=null: await CommuteManifest(manifestDeparture); break;
+            case "wallet": await WalletHome(); break;
+            case "bookings": await BookingsHome(); break;
+            case "stops": EditStops(); break;
+            case "saved": await SavedPlaces(); break;
+            case "contact": await ContactUs(); break;
+            case "payment-choice": await PaymentOptions(); break;
+            case "shopcart": await ShopCart(); break;
+            case "shopreview": ShopReview(); break;
+            case "instalmentconsent": InstalmentConsent(); break;
+            case "instalments": await InstalmentHistory(); break;
+            case "instalmentdetail": await InstalmentDetails(instalmentId); break;
+            case "ordercontents": await OrderContents(basketTripId); break;
+            case "history": await History(); break;
+            case "menu": await CustomerProfile(); break;
+            case "profile": await Account(); break;
+            case "partnerfile": await PartnerFile(); break;
+            case "bidding": await BiddingSettings(); break;
+            case "about": await PartnerAbout(); break;
+            case "earnings": await Earnings(); break;
+            case "training": await Training(true); break;
+            case "detail": await Details(detailId); break;
+            case "chat": await OpenChat(chatId); break;
+            case "loading": OpeningRide(currentTitle); break;
+            default: if (api.LoggedIn) await Dashboard(); else Login(); break;
+        }
+        if (screen == prior && fields.Count == drafts.Length)
+            for (int i = 0; i < drafts.Length; i++) fields[i].Text = drafts[i];
     }
 
     async void OpenRide(object? sender, EventArgs e) => await Run(() => Dashboard());
@@ -358,7 +360,7 @@ public partial class Home : ContentPage
         detailFromHistory = false;
         Start("home", trip == null ? (Partner ? L("Rider dashboard", "رائیڈر ڈیش بورڈ") : L("Where to?", "کہاں جانا ہے؟")) :
             ChoosingRider(trip) ? L("Choose your rider", "اپنا رائیڈر منتخب کریں") : State(trip.Str("state")));
-        if (trip != null) TripCard(trip); else if (Partner) RiderHome(); else CustomerHome();
+        if (trip != null) TripCard(trip); else if (Partner) await RiderHome(); else CustomerHome();
     }
     bool refreshError;
 

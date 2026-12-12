@@ -66,9 +66,9 @@ public static class MobileEndpoints
         c.MapGet("/companies",async(ClaimsPrincipal u,RideDb db)=>await CompanyBilling.Choices(db,u.Id()).OrderBy(x=>x.Name).ThenBy(x=>x.Id).Select(x=>new{x.Id,x.Name}).ToListAsync());
         c.MapPost("/book",async(Booking req,ClaimsPrincipal u,Rides rides)=>{var t=await rides.Book(u.Id(),req);return new{t.Id,t.State};});
         m.MapGet("/active",async(ClaimsPrincipal u,Rides rides)=>{var t=await rides.Current(u.Id());return Results.Ok(new{trip=t==null?null:await rides.View(t,u.Id())});});
-        m.MapGet("/history",async(int? page,ClaimsPrincipal u,RideDb db)=>await (from t in db.Set<Trip>() join q in db.Set<Quote>() on t.QuoteId equals q.Id
-            where (t.CustomerId==u.Id()||t.RiderId==u.Id()) && t.State=="Completed"
+        m.MapGet("/history",async(int? page,string? state,ClaimsPrincipal u,RideDb db)=>await (from t in HistoryTrips(db,u.Id(),state) join q in db.Set<Quote>() on t.QuoteId equals q.Id
             orderby t.Created descending, t.Id descending select new{t.Id,t.State,t.Created,q.Fare,q.Pickup,q.Destination,q.ServiceType,q.VehicleType,q.RentalHours}).Skip(Math.Clamp(page??0,0,10000)*30).Take(30).ToListAsync());
+        m.MapGet("/history-count",async(string? state,ClaimsPrincipal u,RideDb db)=>new{total=await HistoryTrips(db,u.Id(),state).CountAsync()});
         c.MapGet("/bookings",async(string? tab,int? page,ClaimsPrincipal u,RideDb db)=>{
             var index=Math.Clamp(page??0,0,10000);
             if(tab is not ("progress" or "done"))return Results.Ok(Array.Empty<object>());
@@ -142,9 +142,19 @@ public static class MobileEndpoints
             var credits=db.Set<WalletEntry>().Where(x=>x.AccountId==id && x.State=="Posted" && (x.Kind=="Earning" || x.Kind=="Bonus"));
             long walletEarnings=await credits.SumAsync(x=>x.Amount);
             long todayWallet=await credits.Where(x=>x.Created>=midnight).SumAsync(x=>x.Amount);
+            long todayCollected=await rows.Where(x=>x.Created>=midnight).SumAsync(x=>(long?)(x.Corrected??x.Collected))??0;
+            int todayRides=await db.Set<Trip>().CountAsync(t=>t.RiderId==id && t.State=="Completed" && t.Completed>=midnight);
+            int totalRides=await db.Set<Trip>().CountAsync(t=>t.RiderId==id && t.State=="Completed");
+            var rated=from r in db.Set<Rating>() join t in db.Set<Trip>() on r.TripId equals t.Id where t.RiderId==id select r.Stars;
+            double stars=await rated.AverageAsync(x=>(double?)x)??0;
+            int reviews=await rated.CountAsync();
             return new{held,commission,goodsCollected,companyNet,walletEarnings,settled=paid,due=await ManualPayments.Due(db,id),
-                net=held-commission+companyNet+walletEarnings,todayNet=todayCash+todayCompany+todayWallet,
+                net=held-commission+companyNet+walletEarnings,todayNet=todayCash+todayCompany+todayWallet,todayCollected,todayRides,totalRides,stars,reviews,
                 settlements=await db.Set<Settlement>().Where(x=>x.RiderId==id).OrderByDescending(x=>x.Created).Take(30).Select(x=>new{x.Amount,x.Created,x.Reason}).ToListAsync()};});
+        p.MapGet("/documents",async(ClaimsPrincipal u,RideDb db)=>{
+            var rows=await db.Set<Document>().Where(d=>d.RiderId==u.Id()).OrderByDescending(d=>d.Created).Select(d=>new{d.Kind,d.Status}).ToListAsync();
+            return rows.GroupBy(d=>d.Kind).Select(g=>g.First()).ToList();
+        });
         p.MapPost("/documents/{kind}",async(string kind,HttpRequest request,ClaimsPrincipal u,RideDb db)=>{
             if(kind is not ("identity" or "licence" or "bike" or "photo"))throw new RuleError("Unknown document.",400);
             if(request.ContentLength is null or <12 or >5_000_000)throw new RuleError("Select a JPEG or PNG up to 5 MB.",400);
@@ -153,6 +163,16 @@ public static class MobileEndpoints
             await PrivateImages.Store(request.Body,Path.Combine(dir.FullName,d.FileKey),kind=="photo",request.HttpContext.RequestAborted);
             db.Add(d);
             var rider=await db.Set<Rider>().SingleAsync(x=>x.AccountId==u.Id());rider.Approved=false;rider.Online=false;rider.Review="Pending";return new{d.Id,d.Status};});
+    }
+    static IQueryable<Trip> HistoryTrips(RideDb db,Guid id,string? state)
+    {
+        var trips=db.Set<Trip>().Where(t=>t.CustomerId==id || t.RiderId==id);
+        return (state??"").Trim().ToLowerInvariant() switch
+        {
+            "cancelled"=>trips.Where(t=>t.State=="Cancelled" || t.State=="NoRiderFound"),
+            "all"=>trips.Where(t=>t.State=="Completed" || t.State=="Cancelled" || t.State=="NoRiderFound"),
+            _=>trips.Where(t=>t.State=="Completed")
+        };
     }
     static async Task<Trip> Owned(Guid id,ClaimsPrincipal u,RideDb db)=>await db.Set<Trip>().SingleOrDefaultAsync(x=>x.Id==id&&(x.CustomerId==u.Id()||x.RiderId==u.Id()))??throw new RuleError("Trip unavailable.",404);
 }

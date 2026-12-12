@@ -3,7 +3,7 @@ using System.Text.Json;
 namespace QuettaRide;
 
 public sealed record FareBasis(long BasePaisa, long PerKmPaisa, long PerMinutePaisa, long MinimumPaisa,
-    long RoundingPaisa, int VehicleMultiplierBps, long MeteredFarePaisa, long BeforeDiscountPaisa, long CustomerAdjustmentPaisa = 0, int? CategoryCommissionBps=null, string? Promo=null, long DiscountPaisa=0, long? OfferFloor=null)
+    long RoundingPaisa, int VehicleMultiplierBps, long MeteredFarePaisa, long BeforeDiscountPaisa, long CustomerAdjustmentPaisa = 0, int? CategoryCommissionBps=null, string? Promo=null, long DiscountPaisa=0, long? OfferFloor=null, bool SpendCredits=true)
 {
     public const long OfferStep = 500;
     public const long MaximumCash = 10_000_000;

@@ -7,6 +7,10 @@ namespace QuettaRide.Mobile;
 public partial class Home
 {
     int historyPage;
+    string historyFilter = "all";
+    string partnerVehicleDraft = "";
+    string partnerPhoneUse = "";
+    bool detailFromBookings;
     string? pendingReceiptId;
 
     bool PaymentPending(JsonNode ride) => !Partner && ride.Str("state") == "Completed" && ride["cash"] == null &&
@@ -18,64 +22,6 @@ public partial class Home
         if (busy || !visible || screen != "detail" || detailId != id) return;
         if (refreshError) { Feedback(""); refreshError = false; }
         if (!PaymentPending(ride)) ShowDetails(id, ride);
-    }
-
-    void RiderHome()
-    {
-        bool online = profile?["online"]?.GetValue<bool>() == true;
-        if (FeatureOn("Bonus"))
-            Link(L("Targets & bonuses","اہداف اور بونس"),L("Weekly target and earnings","ہفتہ وار ہدف اور آمدنی"),BonusProgress,"service_wallet");
-        if (profile?["commissionBlocked"]?.GetValue<bool>()==true)
-            Link(L("Clear commission dues","کمیشن کے واجبات ادا کریں"),
-                L("New ride requests are paused","نئی رائیڈز عارضی طور پر بند ہیں"),CommissionAccount,"service_wallet");
-        else if (info["manualRidePayments"]?.GetValue<bool>()==true)
-            Link(L("Rider commission","رائیڈر کمیشن"),
-                L("Credits, dues and receiving numbers","کریڈٹ، واجبات اور وصولی نمبر"),CommissionAccount,"service_wallet");
-        bool approved = profile?["approved"]?.GetValue<bool>() ?? profile.Str("review").StartsWith("Approved",StringComparison.OrdinalIgnoreCase);
-        PartnerAvailability(online, Stat(L("Availability", "دستیابی"), online ? L("Online", "آن لائن") : L("Offline", "آف لائن")),
-             Caption(string.Join(" · ", new[] { ReviewLabel(profile.Str("review")), profile.Str("plate") }
-                 .Where(value => value.Length > 0))));
-
-        if (online || (approved && profile?["commissionBlocked"]?.GetValue<bool>() != true))
-        {
-            Button(online ? L("Go offline", "آف لائن جائیں") : L("Go online", "آن لائن جائیں"), async () =>
-            {
-                if (!online)
-                {
-                    if (DemoGps) await DemoFix();
-                    else await Tracking.Post(await Fix());
-                }
-                await api.Call("partner/online", new { online = !online });
-                Tracking.Set(!online && !DemoGps);
-                await Dashboard();
-            }, secondary: online);
-        }
-        else if (!approved)
-        {
-            Link(L("Rider verification", "رائیڈر کی تصدیق"), L("View your documents and review status", "اپنی دستاویزات اور تصدیق کی کیفیت دیکھیں"), Account, "service_verify");
-        }
-
-        if (!RideClient.TestingBuild && !online && info["development"]?.GetValue<bool>() == true)
-            Button(DemoGps ? L("Use device GPS", "فون کا مقام استعمال کریں") : L("Simulate Quetta station GPS", "کوئٹہ اسٹیشن کا آزمائشی مقام"), async () =>
-            {
-                Preferences.Set("simulate.gps", !DemoGps);
-                await Dashboard();
-            }, secondary: true);
-        if (DemoGps)
-            Notice(L("Using the test location at Quetta Station.", "کوئٹہ اسٹیشن کا آزمائشی مقام استعمال ہو رہا ہے۔"));
-
-        if (online || offers.AsArray().Count > 0)
-        {
-            Section(L("Ride requests", "سواری کی درخواستیں"));
-            if (offers.AsArray().Count == 0)
-                Notice(L("Waiting for nearby requests", "قریبی درخواستوں کا انتظار ہے"));
-            foreach (var offer in offers.AsArray().OfType<JsonNode>())
-                ShowOffer(offer);
-        }
-        Link(L("Scheduled pickups","مقررہ روانگیاں"),L("Your departures and passenger manifests","اپنی روانگیاں اور مسافروں کی فہرست دیکھیں"),()=>CommuteHome(), "service_calendar");
-        Link(L("Earnings & settlements", "آمدنی اور ادائیگیاں"),
-            L("Cash, commission and payment history", "نقد رقم، کمیشن اور ادائیگیوں کا ریکارڈ"), Earnings, "service_wallet");
-        Link(L("Partner onboarding", "پارٹنر کی تربیت"), L("Lessons and knowledge check", "اسباق اور سوالات"), () => Training(), "service_book");
     }
 
     void ShowOffer(JsonNode offer)
@@ -275,6 +221,11 @@ public partial class Home
         if (Partner && state is "Assigned" or "Arrived" or "InProgress")
         {
             PartnerRide(ride);
+            return;
+        }
+        if (Partner && state == "Completed")
+        {
+            PartnerReceipt(ride);
             return;
         }
         if (!Partner && state == "Searching" && !ChoosingRider(ride))
@@ -759,24 +710,21 @@ public partial class Home
 
     async Task HistoryPage(int page)
     {
-        var rows = (await api.Call("history?page=" + page)).AsArray();
+        string query = "history?page=" + page;
+        if (historyFilter == "cancelled") query += "&state=cancelled";
+        else if (historyFilter == "all") query += "&state=all";
+        var rows = (await api.Call(query)).AsArray();
         if (page > 0 && rows.Count == 0)
         {
             Feedback(L("You’ve reached the earliest trip.", "آپ سب سے پرانے سفر تک پہنچ گئے ہیں۔"));
             return;
         }
+        int total = -1;
+        try { total = (int)(await api.Call("history-count?state=" + historyFilter)).Num("total"); }
+        catch (Exception) { }
         historyPage = page;
         Start("history", L("Trip history", "سفر کی تفصیل"));
-        if (rows.Count == 0) Notice(L("Your completed trips and cash receipts will appear here.", "آپ کے مکمل شدہ سفر اور نقد رسیدیں یہاں نظر آئیں گی۔"));
-        if (rows.Count == 0) Button(Partner ? L("Open rider dashboard", "رائیڈر ڈیش بورڈ کھولیں") : L("Go", "چلیں"), () => Dashboard());
-        foreach (var ride in rows.OfType<JsonNode>())
-        {
-            var route = ride.Str("pickup") + (ur ? " ← " : " → ") + ride.Str("destination");
-            var details = string.Join(" · ", ServiceSummary(ride), State(ride.Str("state")), ride.Money("fare"), TripDate(ride.Str("created")));
-            Link(route, details, () => Details(ride.Str("id")));
-        }
-        if (page > 0) Button(L("Newer trips", "نئے سفر"), () => HistoryPage(page - 1), secondary: true);
-        if (rows.Count == 30) Button(L("Older trips", "پرانے سفر"), () => HistoryPage(page + 1), secondary: true);
+        PaintHistory(rows, page, total);
     }
 
     async Task Details(string id)
@@ -788,11 +736,13 @@ public partial class Home
 
     void ShowDetails(string id, JsonNode ride, bool fromBookings = false)
     {
+        detailFromBookings = fromBookings;
         detailFromHistory = screen == "history" || (screen == "detail" && detailFromHistory && detailId == id);
         detailId = id;
         pendingReceiptId = PaymentPending(ride) ? id : null;
         Start("detail", State(ride.Str("state")));
         TripCard(ride);
+        if (Partner && ride.Str("state") == "Completed") return;
         if (fromBookings) Back(BookingsHome);
         else if (detailFromHistory) Back(History);
         else Back();
@@ -809,6 +759,7 @@ public partial class Home
 
     async Task Account()
     {
+        if (Partner) { await PartnerHub(); return; }
         profile = await api.Call("me");
         var cases = (await api.Call("support")).AsArray();
         Start("profile", L("Account & help", "اکاؤنٹ اور مدد"));
@@ -941,7 +892,7 @@ public partial class Home
             image.Write(buffer, 0, read);
         }
         await api.Call("partner/documents/" + kind, file: image.ToArray());
-        await Account();
+        await PartnerFile();
         Feedback(L("Document submitted for review", "دستاویز جائزے کے لیے جمع ہوگئی"));
     }
 

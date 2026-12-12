@@ -328,18 +328,29 @@ public partial class Home
 
     void MaskCnic(Entry entry)
     {
-        var busy = false;
+        entry.Keyboard = Keyboard.Telephone;
+        entry.IsSpellCheckEnabled = false;
+        entry.IsTextPredictionEnabled = false;
+        int revision = 0;
         entry.TextChanged += (_, _) =>
         {
-            if (busy) return;
             var digits = new string((entry.Text ?? "").Where(char.IsDigit).Take(13).ToArray());
             var text = digits.Length <= 5 ? digits
                 : digits.Length <= 12 ? digits[..5] + "-" + digits[5..]
                 : digits[..5] + "-" + digits[5..12] + "-" + digits[12..];
             if ((entry.Text ?? "") == text) return;
-            busy = true;
-            entry.Text = text;
-            busy = false;
+            int mine = ++revision;
+            entry.Dispatcher.Dispatch(() =>
+            {
+                if (mine != revision || (entry.Text ?? "") == text) return;
+                try
+                {
+                    entry.Text = text;
+                    entry.CursorPosition = text.Length;
+                    entry.SelectionLength = 0;
+                }
+                catch (Exception) { }
+            });
         };
     }
 

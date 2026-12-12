@@ -3,7 +3,7 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 
 namespace QuettaRide;
-public record Booking(Guid QuoteId,string Operation,string Note,ParcelInput? Parcel=null,Guid? CompanyId=null,long? OfferedFarePaisa=null,Passenger? Passenger=null,string? PaymentChoice=null);
+public record Booking(Guid QuoteId,string Operation,string Note,ParcelInput? Parcel=null,Guid? CompanyId=null,long? OfferedFarePaisa=null,Passenger? Passenger=null,string? PaymentChoice=null,bool? UseCredits=null);
 public record PositionInput(double Lat,double Lng,double Accuracy,DateTimeOffset Observed);
 public record TripCommand(string Action,string? Pin=null,long? Amount=null,string? Reason=null,string? Operation=null,string? DeliveryCode=null,long? CodCollectedPaisa=null);
 public sealed partial class Rides(RideDb db,IRoutes routes,IConfiguration cfg,IDataProtectionProvider protection,PickupRoute approach,ILogger<Rides> log)
@@ -70,6 +70,9 @@ public sealed partial class Rides(RideDb db,IRoutes routes,IConfiguration cfg,ID
                 throw new RuleError("Booking key already used for different passenger or payment details.");
             if(retryFare!=(agreement?.FirstOffer??bookedQuote.Fare) || (req.OfferedFarePaisa.HasValue && bookedQuote.ServiceType!="Ride"))
                 throw new RuleError("Booking key already used with a different fare.");
+            bool spendCredits=req.UseCredits!=false;
+            if((FareBasis.Read(bookedQuote)?.SpendCredits??true)!=spendCredits)
+                throw new RuleError("Booking key already used with a different credit choice.");
             await ParcelFlow.CheckRetry(db,previous.Id,req.Parcel);
             return previous;
         }
@@ -109,6 +112,12 @@ public sealed partial class Rides(RideDb db,IRoutes routes,IConfiguration cfg,ID
                 q.Fare=offer;
                 q.Commission=Rules.Commission(offer,basis.CategoryCommissionBps??policy.CommissionBps);
             }
+        }
+        if(req.UseCredits==false)
+        {
+            var basis=FareBasis.Read(q);
+            if(basis is {SpendCredits:true})
+                q.FareBasisJson=System.Text.Json.JsonSerializer.Serialize(basis with {SpendCredits=false});
         }
         var t=new Trip{QuoteId=q.Id,CustomerId=customer,CompanyId=req.CompanyId,CustomerChooses=customerChooses,BookingKey=key,Note=req.Note??"",Created=Now,Deadline=Now.AddSeconds(Setting("SearchSeconds",150))};
         await Commerce.Redeem(db,q);
@@ -428,6 +437,7 @@ public sealed partial class Rides(RideDb db,IRoutes routes,IConfiguration cfg,ID
     async Task<long> WalletShare(Trip t, Quote q)
     {
         if (t.CompanyId.HasValue || q.Fare <= 0) return 0;
+        if (FareBasis.Read(q)?.SpendCredits == false) return 0;
         if ((await db.Set<TripArrangement>().FindAsync(t.Id))?.PaymentChoice is { } choice && choice != "Cash") return 0;
         if (await db.Set<TripPaymentTerms>().FindAsync(t.Id) != null) return 0;
         if (await db.Set<WalletEntry>().AnyAsync(x => x.TripId == t.Id && x.Kind == "Fare")) return 0;

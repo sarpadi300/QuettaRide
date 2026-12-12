@@ -8,6 +8,7 @@ public partial class Home
 {
     bool quoteMore;
     long walletPaisa;
+    bool spendCredits = true;
     WebView? activeMap;
 
     void Glass(bool on)
@@ -1068,27 +1069,46 @@ public partial class Home
         var prices = new Dictionary<string, Label>();
         sheet.Add(VehicleRow(classes, prices));
         var auto = new Label { FontSize = 14, TextColor = C("#374151"), VerticalOptions = LayoutOptions.Center };
-        var split = new Label { FontSize = 13, TextColor = C("#166534"), HorizontalTextAlignment = TextAlignment.Center, IsVisible = false };
+        var split = new Label { FontSize = 12, TextColor = C("#166534"), HorizontalTextAlignment = TextAlignment.Start };
+        var creditSwitch = new Switch { IsToggled = spendCredits, OnColor = C("#00A86B"), HorizontalOptions = LayoutOptions.End, VerticalOptions = LayoutOptions.Center };
+        var creditCopy = new VerticalStackLayout { Spacing = 1, VerticalOptions = LayoutOptions.Center };
+        creditCopy.Add(new Label { Text = L("Use wallet credits", "والیٹ کریڈٹ استعمال کریں"), FontSize = 14, FontAttributes = FontAttributes.Bold, TextColor = C("#14532D") });
+        creditCopy.Add(split);
+        var creditRow = new Grid
+        {
+            ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) },
+            ColumnSpacing = 8, IsVisible = false, Padding = new Thickness(2, 0)
+        };
+        creditRow.Add(creditCopy);
+        creditRow.Add(creditSwitch, 1, 0);
         Button go = null!;
         void PaintFare(long fare)
         {
             auto.Text = L("Auto accept offers at Rs. ", "اس کرایے پر خود قبول کریں Rs. ") + Rupees(fare);
             if (prices.TryGetValue(vehicle, out var price)) price.Text = Rupees(fare);
-            if (go != null && service != "Parcel") go.Text = "Go · Rs. " + Rupees(fare);
-            if (chosenPayment == "Cash" && walletPaisa > 0)
-            {
-                long credit = Math.Min(walletPaisa, fare);
-                long due = fare - credit;
-                split.IsVisible = true;
-                split.Text = due <= 0
-                    ? L("Your credits cover this fare.", "آپ کے کریڈٹ یہ کرایہ پورا کرتے ہیں۔")
-                    : L("Credits Rs. ", "کریڈٹ Rs. ") + Rupees(credit) + L(" · Pay cash Rs. ", " · نقد Rs. ") + Rupees(due);
-            }
-            else split.IsVisible = false;
+            bool canCredit = chosenPayment == "Cash" && billingCompanyId == null && walletPaisa > 0;
+            long credit = canCredit && spendCredits ? Math.Min(walletPaisa, fare) : 0;
+            long due = fare - credit;
+            if (go != null)
+                go.Text = service == "Parcel"
+                    ? L("Book parcel", "پارسل بک کریں") + " · Rs. " + Rupees(due)
+                    : "Go · Rs. " + Rupees(due);
+            creditRow.IsVisible = canCredit;
+            if (!canCredit) return;
+            split.Text = !spendCredits
+                ? L("Credits off. Pay the full cash fare.", "کریڈٹ بند۔ پورا کرایہ نقد دیں۔")
+                : due <= 0
+                    ? L("Credits cover this fare. Payable Rs. 0.", "کریڈٹ پورا کرایہ ہے۔ واجب Rs. 0۔")
+                    : L("Credits Rs. ", "کریڈٹ Rs. ") + Rupees(credit) + L(" off · payable Rs. ", " کم · واجب Rs. ") + Rupees(due);
         }
+        creditSwitch.Toggled += (_, _) =>
+        {
+            spendCredits = creditSwitch.IsToggled;
+            PaintFare(offeredFarePaisa ?? (long)estimate.Num("fare"));
+        };
         go = BookAction(Rupees(offeredFarePaisa ?? (long)estimate.Num("fare")));
+        sheet.Add(creditRow);
         sheet.Add(FareBand(estimate, PaintFare, go: go));
-        sheet.Add(split);
         var accept = new Grid { ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) } };
         accept.Add(auto);
         accept.Add(AcceptToggle(), 1, 0);
@@ -1435,7 +1455,8 @@ public partial class Home
             passenger = otherPassenger && service == "Ride" ? new { name = passengerName.Trim(), phone = passengerPhone.Trim() } : null,
             paymentChoice = billingCompanyId == null ? chosenPayment : "Cash",
             parcel = service == "Parcel" ? ParcelBooking() : null,
-            companyId = billingCompanyId
+            companyId = billingCompanyId,
+            useCredits = chosenPayment == "Cash" && billingCompanyId == null ? spendCredits : (bool?)null
         });
         RideAudio.Play(RideCue.Confirm);
         ClearPassenger();
