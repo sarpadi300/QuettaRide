@@ -46,7 +46,12 @@ public sealed partial class Rides(RideDb db,IRoutes routes,IConfiguration cfg,ID
         var q=new Quote{CustomerId=customer,AreaId=area.Id,PolicyId=policy.Id,VehicleType=req.VehicleType,ServiceType=req.ServiceType,RentalHours=req.RentalHours,HourlyRatePaisa=rental?rate.HourlyRatePaisa:0,Pickup=req.Pickup.Name,PickLat=req.Pickup.Lat,PickLng=req.Pickup.Lng,Destination=destination.Name,DropLat=destination.Lat,DropLng=destination.Lng,Metres=estimate.Metres,Seconds=estimate.Seconds,Provider=estimate.Provider,Fare=fare,Commission=Rules.Commission(fare,policy.CommissionBps),Expires=Now.AddMinutes(3)};
         q.FareBasisJson = FareBasis.Capture(policy, rate, baseFare, fare);
         await Commerce.Price(db,q,req,policy,Now);
-        db.Add(q);approach.RememberPreview(q.Id,estimate.EncodedPath);return q;
+        db.Add(q);
+        var path = estimate.EncodedPath;
+        if (string.IsNullOrEmpty(path) && !roundTrip && !cfg.GetValue("Development:Simulation", false))
+            path = await PickupRoute.StreetPath(req.Pickup, destination);
+        approach.RememberPreview(q.Id, path);
+        return q;
     }
     public static object QuoteView(Quote q,string? roadPath=null)
     {

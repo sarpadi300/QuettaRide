@@ -161,13 +161,16 @@ public partial class Home
     }
 
     View MapFill(JsonNode? from, JsonNode? to, Action<double, double>? picked = null, JsonNode? selected = null,
-        string road = "", JsonNode? rider = null, string vehicle = "", bool searching = false, TripMapFeed? feed = null, string riderLabel = "", bool mapChrome = true, bool bend = true)
+        string road = "", JsonNode? rider = null, string vehicle = "", bool searching = false, TripMapFeed? feed = null, string riderLabel = "", bool mapChrome = true, bool bend = true, bool riderToDrop = false)
     {
         var host = new Grid();
         var map = BookingMap.Create(DevelopmentMap, api.Address, from, to, picked, rider: rider, fullScreen: true,
             selectedPoint: selected, vehicle: vehicle, roadPath: road, devicePoint: KnownDevicePoint(), searching: searching, feed: feed, riderLabel: riderLabel, mapChrome: mapChrome, bend: bend);
         activeMap = map as WebView;
         host.Add(map);
+        JsonNode? start = rider ?? from;
+        JsonNode? end = rider == null ? to : riderToDrop ? to : from;
+        if (start != null && end != null) host.Add(GoogleMapsButton(start, end));
         host.SizeChanged += (_, _) => { if (host.Height > 80) map.HeightRequest = host.Height; };
         return host;
     }
@@ -575,24 +578,49 @@ public partial class Home
     void ScenicSheet(out VerticalStackLayout sheet, bool fit = false)
     {
         Glass(false);
+        if (Partner)
+        {
+            BackgroundColor = C("#080E1A");
+            PageScroll.BackgroundColor = C("#080E1A");
+            TopBar.Background = new SolidColorBrush(C("#080E1A"));
+        }
         sheet = new VerticalStackLayout { Spacing = fit ? 6 : 10, Padding = new Thickness(2, 4, 2, 16) };
-        Body.Add(sheet);
+        if (!Partner)
+        {
+            Body.Add(sheet);
+            return;
+        }
+        var card = new Border
+        {
+            Content = sheet, BackgroundColor = C("#111D32"), Stroke = C("#1E293B"), StrokeThickness = 1,
+            Padding = new Thickness(14, 16), StrokeShape = new RoundRectangle { CornerRadius = 16 }
+        };
+        Body.Add(card);
     }
 
-    static Label ScenicTitle(string text) => new()
+    Label ScenicTitle(string text)
     {
-        Text = text, TextColor = C("#1F2937"), FontSize = 30, FontAttributes = FontAttributes.Bold, HorizontalTextAlignment = TextAlignment.Start
-    };
+        var label = new Label { Text = text, FontSize = Partner ? 22 : 28, FontAttributes = FontAttributes.Bold, HorizontalTextAlignment = TextAlignment.Start };
+        if (Partner) label.TextColor = Colors.White;
+        else label.SetAppThemeColor(Label.TextColorProperty, C("#1F2937"), C("#F8FAFC"));
+        return label;
+    }
 
-    static Label ScenicNote(string text) => new()
+    Label ScenicNote(string text)
     {
-        Text = text, TextColor = C("#4B5563"), FontSize = 14, HorizontalTextAlignment = TextAlignment.Start, Margin = new Thickness(0, -2, 0, 4)
-    };
+        var label = new Label { Text = text, FontSize = 13, HorizontalTextAlignment = TextAlignment.Start, Margin = new Thickness(0, -2, 0, 4) };
+        if (Partner) label.TextColor = C("#94A3B8");
+        else label.SetAppThemeColor(Label.TextColorProperty, C("#4B5563"), C("#CBD5E1"));
+        return label;
+    }
 
-    static Label ScenicCaption(string text) => new()
+    Label ScenicCaption(string text)
     {
-        Text = text, TextColor = C("#374151"), FontSize = 14, Margin = new Thickness(2, 6, 0, 0)
-    };
+        var label = new Label { Text = text, FontSize = 13, Margin = new Thickness(2, 4, 0, 0) };
+        if (Partner) label.TextColor = C("#CBD5E1");
+        else label.SetAppThemeColor(Label.TextColorProperty, C("#374151"), C("#E2E8F0"));
+        return label;
+    }
 
     Entry ScenicInput(string placeholder, string value, Keyboard? keyboard, bool password, out View box)
     {
@@ -605,20 +633,34 @@ public partial class Home
     {
         var entry = new Entry
         {
-            Text = value, Placeholder = placeholder, IsPassword = password, FontSize = 16, HeightRequest = 48,
-            BackgroundColor = Colors.White, TextColor = C("#111827"), PlaceholderColor = C("#9CA3AF"),
+            Text = value, Placeholder = placeholder, IsPassword = password, FontSize = 16, HeightRequest = Partner ? 40 : 48,
+            BackgroundColor = Partner ? C("#080E1A") : Colors.White,
+            TextColor = Partner ? Colors.White : C("#111827"),
+            PlaceholderColor = Partner ? C("#64748B") : C("#9CA3AF"),
             Keyboard = keyboard ?? Keyboard.Default
         };
+        if (!Partner)
+        {
+            entry.SetAppThemeColor(Entry.TextColorProperty, C("#111827"), Colors.White);
+            entry.SetAppThemeColor(Entry.PlaceholderColorProperty, C("#9CA3AF"), C("#94A3B8"));
+            entry.SetAppThemeColor(Entry.BackgroundColorProperty, Colors.White, C("#0F172A"));
+        }
         if (keyboard == Keyboard.Telephone || keyboard == Keyboard.Numeric) entry.FlowDirection = FlowDirection.LeftToRight;
         fields.Add(entry);
         return entry;
     }
 
-    static Grid ScenicFrame(View content)
+    Grid ScenicFrame(View content)
     {
-        var frame = new Grid { BackgroundColor = Colors.White, Padding = new Thickness(12, 0), HeightRequest = 48 };
+        var frame = new Grid
+        {
+            BackgroundColor = Partner ? C("#080E1A") : Colors.White,
+            Padding = new Thickness(12, 0),
+            HeightRequest = Partner ? 42 : 48
+        };
+        if (!Partner) frame.SetAppThemeColor(Grid.BackgroundColorProperty, Colors.White, C("#0F172A"));
         frame.Add(content);
-        frame.Add(new BoxView { HeightRequest = 1, Color = C("#E5E7EB"), VerticalOptions = LayoutOptions.End });
+        frame.Add(new BoxView { HeightRequest = 1, Color = Partner ? C("#334155") : C("#E5E7EB"), VerticalOptions = LayoutOptions.End });
         return frame;
     }
 
@@ -668,10 +710,12 @@ public partial class Home
     {
         var button = new Button
         {
-            Text = text, TextColor = C("#1F2937"), BackgroundColor = Color.FromRgba(255, 255, 255, 0.28),
-            BorderColor = C("#E0B15A"), BorderWidth = 1.4, FontAttributes = FontAttributes.Bold,
-            CornerRadius = 26, HeightRequest = 50, TextTransform = TextTransform.None
+            Text = text, TextColor = Partner ? C("#FBBF24") : C("#1F2937"),
+            BackgroundColor = Partner ? Colors.Transparent : Color.FromRgba(255, 255, 255, 0.28),
+            BorderColor = Partner ? Colors.Transparent : C("#E0B15A"), BorderWidth = Partner ? 0 : 1.4, FontAttributes = FontAttributes.Bold,
+            CornerRadius = 26, HeightRequest = Partner ? 36 : 50, TextTransform = TextTransform.None
         };
+        if (!Partner) button.SetAppThemeColor(Button.TextColorProperty, C("#1F2937"), C("#F8FAFC"));
         button.Clicked += (_, _) => _ = Run(act);
         return button;
     }
@@ -679,7 +723,10 @@ public partial class Home
     View ScenicSwap(string plain, string gold, Func<Task> act)
     {
         var row = new HorizontalStackLayout { HorizontalOptions = LayoutOptions.Center, Spacing = 4, Margin = new Thickness(0, 4, 0, 0) };
-        row.Add(new Label { Text = plain, TextColor = C("#4B5563"), FontSize = 14, VerticalOptions = LayoutOptions.Center });
+        var plainLabel = new Label { Text = plain, FontSize = 14, VerticalOptions = LayoutOptions.Center };
+        if (Partner) plainLabel.TextColor = C("#94A3B8");
+        else plainLabel.SetAppThemeColor(Label.TextColorProperty, C("#4B5563"), C("#CBD5E1"));
+        row.Add(plainLabel);
         var link = new Button
         {
             Text = gold, TextColor = C("#C4922E"), BackgroundColor = Colors.Transparent, FontAttributes = FontAttributes.Bold,
@@ -1068,6 +1115,7 @@ public partial class Home
             : VehicleChoices().Where(type => type != "Parcel").ToList();
         var prices = new Dictionary<string, Label>();
         sheet.Add(VehicleRow(classes, prices));
+        if (service == "Parcel") ParcelFields(sheet);
         var auto = new Label { FontSize = 14, TextColor = C("#374151"), VerticalOptions = LayoutOptions.Center };
         var split = new Label { FontSize = 13, FontAttributes = FontAttributes.Bold, TextColor = C("#166534"), HorizontalTextAlignment = TextAlignment.Center };
         Label deducted = null!, remain = null!;
@@ -1139,7 +1187,6 @@ public partial class Home
             StrokeShape = new RoundRectangle { CornerRadius = 12 }
         };
         PaintFare(offeredFarePaisa ?? (long)estimate.Num("fare"));
-        if (service == "Parcel") ParcelFields(sheet);
         var more = new Button { Text = quoteMore ? L("Hide options ▲", "اختیارات چھپائیں") : L("More options", "مزید اختیارات"), BackgroundColor = Colors.Transparent, TextColor = C("#475569"), FontSize = 13, FontAttributes = FontAttributes.Bold };
         more.Clicked += (_, _) => { quoteMore = !quoteMore; ShowQuote(); };
         sheet.Add(more);
@@ -1944,7 +1991,7 @@ public partial class Home
         string kind = quote.Str("vehicleType");
         string label = who.Length == 0 ? "" : who + (kind.Length > 0 ? " (" + kind + ")" : "") + (mins > 0 ? " · " + mins + " min" : "");
         var root = new Grid { RowDefinitions = { new RowDefinition(GridLength.Star), new RowDefinition(GridLength.Auto) } };
-        root.Add(MapFill(from, to, road: quote.Str("roadPath"), rider: ride["position"], vehicle: kind, feed: trackingMap, riderLabel: label));
+        root.Add(MapFill(from, to, road: quote.Str("roadPath"), rider: ride["position"], vehicle: kind, feed: trackingMap, riderLabel: label, riderToDrop: state == "InProgress"));
         string eta = state switch
         {
             "Arrived" => L("Rider has arrived", "رائیڈر پہنچ گیا"),
@@ -2005,7 +2052,7 @@ public partial class Home
             sheet.Add(new Label { Text = L("PIN ", "پن ") + ride.Str("pin") + L(" — give this to your rider", " — یہ پن رائیڈر کو دیں"), FontAttributes = FontAttributes.Bold, TextColor = C("#166534") });
         var actions = new Grid { ColumnDefinitions = { new ColumnDefinition(GridLength.Auto), new ColumnDefinition(GridLength.Auto), new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) }, ColumnSpacing = 10 };
         string phone = ride.Str("contact");
-        actions.Add(Circle("☎", () => { if (phone.Length > 0) _ = Run(() => Dial(phone)); }, "#16A34A", "#FFFFFF", 48));
+        actions.Add(Circle("☎", () => _ = Run(() => Reach(phone, false)), "#16A34A", "#FFFFFF", 48));
         actions.Add(Circle("💬", () => _ = Run(() => OpenChat(id)), "#16A34A", "#FFFFFF", 48), 1, 0);
         var sos = Circle("SOS", () => _ = Run(() => TripIncidents(id)), "#EF4444", "#FFFFFF", 48);
         sos.FontSize = 12;

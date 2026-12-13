@@ -349,9 +349,12 @@ public partial class Home : ContentPage
         var tripLayout=trip?.DeepClone();
         tripLayout?.AsObject().Remove("position");
         if(trackingMap?.TripId==trip.Str("id"))trackingMap?.Update(trip?["position"]);
-        string next = string.Join("|", tripLayout?.ToJsonString(), profile.ToJsonString(), OfferSignature(offers), riderResponses?.ToJsonString());
+        string offerKey = OfferSignature(offers);
+        string next = string.Join("|", tripLayout?.ToJsonString(), profile.ToJsonString(), offerKey, riderResponses?.ToJsonString());
         if (refreshError) { Feedback(""); refreshError = false; }
         if (!force && next == fingerprint)
+            return;
+        if (!force && Partner && trip == null && DateTime.UtcNow < counterHoldUntil && offerKey == counterHoldKey)
             return;
         if (!force && fields.Any(f => f.IsFocused) && displayedTripId == trip.Str("id") && displayedTripState == trip.Str("state")) return;
         fingerprint = next;

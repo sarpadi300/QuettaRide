@@ -109,7 +109,29 @@ public partial class Home
         Start("login", L("Welcome back", "خوش آمدید"));
         ScenicSheet(out var sheet);
         sheet.Add(ScenicTitle(L("Welcome back", "خوش آمدید")));
-        sheet.Add(new Label { Text = phone, TextColor = C("#1F2937"), FontSize = 16, Margin = new Thickness(2, 0, 0, 6) });
+        var phonePill = new Grid
+        {
+            ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) },
+            Padding = new Thickness(12, 8), BackgroundColor = Partner ? C("#080E1A") : C("#F8FAFC")
+        };
+        var phoneText = new Label { Text = phone, FontSize = 15, FontAttributes = FontAttributes.Bold, VerticalOptions = LayoutOptions.Center };
+        if (Partner) phoneText.TextColor = C("#E2E8F0");
+        else phoneText.SetAppThemeColor(Label.TextColorProperty, C("#111827"), C("#F8FAFC"));
+        var change = new Button
+        {
+            Text = L("Change", "تبدیل"), TextColor = C("#4ADE80"), BackgroundColor = Color.FromRgba(34, 197, 94, 0.15),
+            FontSize = 12, FontAttributes = FontAttributes.Bold, CornerRadius = 12, HeightRequest = 30, Padding = new Thickness(10, 0),
+            TextTransform = TextTransform.None
+        };
+        change.Clicked += (_, _) => _ = Run(() => { SignWelcome(); return Task.CompletedTask; });
+        phonePill.Add(phoneText);
+        phonePill.Add(change, 1, 0);
+        sheet.Add(new Border
+        {
+            Content = phonePill, BackgroundColor = Partner ? C("#080E1A") : Colors.Transparent,
+            Stroke = Partner ? C("#1E293B") : C("#E5E7EB"), StrokeThickness = 1, Padding = 0,
+            StrokeShape = new RoundRectangle { CornerRadius = 10 }
+        });
         sheet.Add(ScenicCaption(L("Password", "پاس ورڈ")));
         var password = ScenicSecret(L("Password", "پاس ورڈ"), out var box);
         sheet.Add(box);
@@ -136,7 +158,6 @@ public partial class Home
         sheet.Add(ScenicGold(L("Sign in", "سائن ان کریں"), Submit));
         if (!Partner)
             sheet.Add(ScenicLine(L("Sign in via SMS (OTP)", "ایس ایم ایس سے سائن ان کریں"), () => { PhoneLogin(); return Task.CompletedTask; }));
-        sheet.Add(ScenicLine("☎  " + L("Change number", "نمبر تبدیل کریں"), () => { SignWelcome(); return Task.CompletedTask; }));
         sheet.Add(ScenicSwap(L("Don't have an account?", "اکاؤنٹ نہیں ہے؟"), L("Sign up", "سائن اپ"), () => { SignUpForm(); return Task.CompletedTask; }));
     }
 
@@ -144,9 +165,9 @@ public partial class Home
     {
         Start("signup", L("Sign up", "سائن اپ کریں"));
         ScenicSheet(out var sheet, !Partner);
-        sheet.Add(ScenicTitle(L("Create an account", "اکاؤنٹ بنائیں")));
+        sheet.Add(ScenicTitle(Partner ? L("Create Rider Account", "رائیڈر اکاؤنٹ بنائیں") : L("Create an account", "اکاؤنٹ بنائیں")));
         sheet.Add(ScenicNote(Partner
-            ? L("Send a rider request. After the office approves it you can take rides, and your balance stays on this account.", "رائیڈر کی درخواست بھیجیں۔ منظوری کے بعد سواری لے سکتے ہیں اور بیلنس اسی اکاؤنٹ میں رہے گا۔")
+            ? L("Register to start earning in Quetta", "کوئٹہ میں کمائی شروع کرنے کے لیے رجسٹر ہوں")
             : L("Enter your details to start riding & delivering", "سواری اور ترسیل شروع کرنے کے لیے تفصیل درج کریں")));
         sheet.Add(ScenicCaption(L("Full name", "پورا نام")));
         var name = ScenicInput(L("Full name", "پورا نام"), "", Keyboard.Default, false, out var nameBox);
@@ -154,45 +175,80 @@ public partial class Home
         sheet.Add(ScenicCaption(L("Mobile number", "موبائل نمبر")));
         var number = ScenicPhone(phone, out var phoneBox);
         sheet.Add(phoneBox);
-        sheet.Add(ScenicCaption(L("Password", "پاس ورڈ")));
         var password = ScenicSecret(L("Password", "پاس ورڈ"), out var passBox);
-        sheet.Add(passBox);
-        sheet.Add(ScenicCaption(L("Confirm password", "پاس ورڈ دوبارہ")));
         var confirm = ScenicSecret(L("Confirm password", "پاس ورڈ دوبارہ"), out var confirmBox);
-        sheet.Add(confirmBox);
+        if (Partner)
+        {
+            var passRow = new Grid { ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Star) }, ColumnSpacing = 8 };
+            var left = new VerticalStackLayout { Spacing = 4 };
+            left.Add(ScenicCaption(L("Password", "پاس ورڈ")));
+            left.Add(passBox);
+            var right = new VerticalStackLayout { Spacing = 4 };
+            right.Add(ScenicCaption(L("Confirm", "دوبارہ")));
+            right.Add(confirmBox);
+            passRow.Add(left);
+            passRow.Add(right, 1, 0);
+            sheet.Add(passRow);
+        }
+        else
+        {
+            sheet.Add(ScenicCaption(L("Password", "پاس ورڈ")));
+            sheet.Add(passBox);
+            sheet.Add(ScenicCaption(L("Confirm password", "پاس ورڈ دوبارہ")));
+            sheet.Add(confirmBox);
+        }
         Entry? mail = null, card = null, plate = null;
         string vehicleKind = "Bike";
         if (Partner)
         {
-            sheet.Add(ScenicCaption(L("Email", "ای میل")));
             mail = ScenicInput("name@example.com", "", Keyboard.Email, false, out var mailBox);
             mail.MaxLength = 254;
-            sheet.Add(mailBox);
-            sheet.Add(ScenicCaption(L("CNIC number", "شناختی کارڈ نمبر")));
             card = ScenicInput("XXXXX-XXXXXXX-X", "", Keyboard.Numeric, false, out var cardBox);
             card.MaxLength = 15;
             MaskCnic(card);
-            sheet.Add(cardBox);
-            sheet.Add(ScenicCaption(L("Vehicle", "گاڑی")));
+            var idRow = new Grid { ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Star) }, ColumnSpacing = 8 };
+            var mailCol = new VerticalStackLayout { Spacing = 4 };
+            mailCol.Add(ScenicCaption(L("Email", "ای میل")));
+            mailCol.Add(mailBox);
+            var cardCol = new VerticalStackLayout { Spacing = 4 };
+            cardCol.Add(ScenicCaption(L("CNIC number", "شناختی کارڈ نمبر")));
+            cardCol.Add(cardBox);
+            idRow.Add(mailCol);
+            idRow.Add(cardCol, 1, 0);
+            sheet.Add(idRow);
+            sheet.Add(ScenicCaption(L("Select your vehicle type", "گاڑی کی قسم")));
             var vehicleRow = new FlexLayout { Wrap = FlexWrap.Wrap, JustifyContent = FlexJustify.Start };
+            string VehicleLabel(string kind) => kind switch
+            {
+                "CarBusiness" => L("Car Business", "کار بزنس"),
+                "Cargo" => L("Cargo", "کارگو"),
+                "Rickshaw" => L("Rickshaw", "رکشہ"),
+                _ => kind
+            };
             foreach (var kind in new[] { "Bike", "Rickshaw", "Car", "CarBusiness", "Cargo" })
             {
                 var choice = kind;
+                bool on = choice == vehicleKind;
                 var chip = new Button
                 {
-                    Text = choice, TextTransform = TextTransform.None, FontSize = 13, CornerRadius = 14,
-                    Padding = new Thickness(12, 4), Margin = new Thickness(0, 0, 6, 6), HeightRequest = 36,
-                    BackgroundColor = choice == vehicleKind ? C("#E0B15A") : C("#F3F4F6"),
-                    TextColor = C("#1F2937")
+                    Text = VehicleLabel(choice), TextTransform = TextTransform.None, FontSize = 12, CornerRadius = 16,
+                    Padding = new Thickness(10, 2), Margin = new Thickness(0, 0, 6, 6), HeightRequest = 34,
+                    BackgroundColor = on ? C("#EAB308") : C("#080E1A"),
+                    TextColor = on ? C("#080E1A") : C("#CBD5E1"),
+                    BorderColor = on ? C("#EAB308") : C("#334155"), BorderWidth = 1
                 };
                 chip.Clicked += (_, _) =>
                 {
                     vehicleKind = choice;
                     foreach (var child in vehicleRow.Children.OfType<Button>())
                     {
-                        child.BackgroundColor = C("#F3F4F6");
+                        child.BackgroundColor = C("#080E1A");
+                        child.TextColor = C("#CBD5E1");
+                        child.BorderColor = C("#334155");
                     }
-                    chip.BackgroundColor = C("#E0B15A");
+                    chip.BackgroundColor = C("#EAB308");
+                    chip.TextColor = C("#080E1A");
+                    chip.BorderColor = C("#EAB308");
                 };
                 vehicleRow.Add(chip);
             }
@@ -209,6 +265,7 @@ public partial class Home
             BackgroundColor = Colors.Transparent, TextColor = C("#374151"), FontSize = 13,
             HorizontalOptions = LayoutOptions.Start, Padding = new Thickness(0, 4), TextTransform = TextTransform.None
         };
+        if (Partner) agree.TextColor = C("#CBD5E1");
         agree.Clicked += (_, _) =>
         {
             agreed = !agreed;
@@ -296,11 +353,19 @@ public partial class Home
     {
         var entry = new Entry
         {
-            Text = PakistanLocalDigits(value), Placeholder = "3001234567", FontSize = 16, HeightRequest = 48,
-            BackgroundColor = Colors.Transparent, TextColor = C("#111827"), PlaceholderColor = C("#9CA3AF"),
-            Keyboard = Keyboard.Numeric, MaxLength = 16, FlowDirection = FlowDirection.LeftToRight
+            Text = PakistanLocalDigits(value), Placeholder = "3001234567", FontSize = 16, HeightRequest = Partner ? 40 : 48,
+            BackgroundColor = Colors.Transparent, Keyboard = Keyboard.Numeric, MaxLength = 16, FlowDirection = FlowDirection.LeftToRight
         };
-        var prefix = new Label { Text = "🇵🇰  +92", FontSize = 16, TextColor = C("#1F2937"), VerticalOptions = LayoutOptions.Center };
+        if (Partner) { entry.TextColor = Colors.White; entry.PlaceholderColor = C("#64748B"); }
+        else
+        {
+            entry.TextColor = C("#111827");
+            entry.PlaceholderColor = C("#9CA3AF");
+            entry.SetAppThemeColor(Entry.TextColorProperty, C("#111827"), Colors.White);
+            entry.SetAppThemeColor(Entry.PlaceholderColorProperty, C("#9CA3AF"), C("#94A3B8"));
+        }
+        var prefix = new Label { Text = "🇵🇰  +92", FontSize = 15, TextColor = Partner ? C("#4ADE80") : C("#1F2937"), VerticalOptions = LayoutOptions.Center };
+        if (!Partner) prefix.SetAppThemeColor(Label.TextColorProperty, C("#1F2937"), C("#4ADE80"));
         var line = new BoxView { WidthRequest = 1, Color = C("#E5E7EB"), Margin = new Thickness(10, 12) };
         var row = new Grid
         {

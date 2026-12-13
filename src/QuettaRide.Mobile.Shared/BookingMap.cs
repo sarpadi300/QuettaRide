@@ -195,6 +195,7 @@ internal static class BookingMap
             foreach (var root in new[]
             {
                 "https://router.project-osrm.org/route/v1/driving/",
+                "https://router.project-osrm.org/route/v1/bike/",
                 "https://routing.openstreetmap.de/routed-car/route/v1/driving/"
             })
             {

@@ -81,6 +81,7 @@ public partial class Home
         var feed=tripId==null?null:trackingMap;
         feed?.Update(rider);
         string leg = Partner && state is "Assigned" or "Arrived" ? "pickup" : "";
+        bool toPickup = leg == "pickup";
         bool bare = Partner && !directions;
         string road = leg == "pickup" ? "" : quote.Str("roadPath");
         var map = BookingMap.Create(DevelopmentMap, api.Address, from, to, rider: rider,
@@ -97,6 +98,7 @@ public partial class Home
             if (state != "Arrived")
                 tools.Add(MapDot("⛶", () => OpenRoadMap(from, to, rider, quote, leg, riderLabel)));
             frame.Add(tools);
+            frame.Add(GoogleMapsButton(rider ?? from, toPickup ? from : to));
             Body.Add(new Border
             {
                 Content = frame, Padding = 0, HeightRequest = 220, BackgroundColor = C("#1E293B"), Stroke = C("#1E293B"), StrokeThickness = 0,
@@ -104,17 +106,42 @@ public partial class Home
             });
         }
         else Body.Add(Panel(map, 0));
+        if (directions || Partner)
+        {
+            var origin = toPickup ? rider ?? from : from;
+            var target = toPickup ? from : to;
+            if (!(map is WebView)) Body.Add(GoogleMapsButton(origin, target));
+        }
         if (!directions && !Partner) return;
         if (state == "Arrived") return;
-        bool toPickup=Partner && state is "Assigned" or "Arrived";
         Link(toPickup?L("Navigate to pickup","پک اپ تک راستہ"):L("Open in Google Maps","گوگل میپس میں کھولیں"), L("Turn by turn","موڑ در موڑ"), async () =>
         {
             var mode=quote.Str("vehicleType")=="Bike"?"two-wheeler":"driving";
             var target=toPickup?from:to;
-            var origin=tripId!=null && Partner?"":FormattableString.Invariant($"&origin={from.Num("lat"):R},{from.Num("lng"):R}");
+            var here=rider??from;
+            var origin=FormattableString.Invariant($"&origin={here.Num("lat"):R},{here.Num("lng"):R}");
             var url=FormattableString.Invariant($"https://www.google.com/maps/dir/?api=1{origin}&destination={target.Num("lat"):R},{target.Num("lng"):R}&travelmode={mode}");
             await Launcher.Default.OpenAsync(url);
         });
+    }
+
+    Button GoogleMapsButton(JsonNode origin, JsonNode destination)
+    {
+        var button = new Button
+        {
+            Text = L("Google Maps", "گوگل میپس"), FontSize = 11, FontAttributes = FontAttributes.Bold,
+            TextColor = C("#1D4ED8"), BackgroundColor = Colors.White, CornerRadius = 14, HeightRequest = 32,
+            Padding = new Thickness(10, 0), HorizontalOptions = LayoutOptions.Start, VerticalOptions = LayoutOptions.End,
+            Margin = new Thickness(10, 0, 0, 10)
+        };
+        button.Clicked += async (_, _) =>
+        {
+            var url = FormattableString.Invariant(
+                $"https://www.google.com/maps/dir/?api=1&origin={origin.Num("lat"):R},{origin.Num("lng"):R}&destination={destination.Num("lat"):R},{destination.Num("lng"):R}&travelmode=driving");
+            if (!await Launcher.Default.TryOpenAsync(url))
+                throw new InvalidOperationException(L("Google Maps could not open.", "گوگل میپس نہیں کھل سکا۔"));
+        };
+        return button;
     }
 
     Button MapDot(string glyph, Func<Task> act)
