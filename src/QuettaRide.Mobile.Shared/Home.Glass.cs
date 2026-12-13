@@ -715,7 +715,7 @@ public partial class Home
             BorderColor = Partner ? Colors.Transparent : C("#E0B15A"), BorderWidth = Partner ? 0 : 1.4, FontAttributes = FontAttributes.Bold,
             CornerRadius = 26, HeightRequest = Partner ? 36 : 50, TextTransform = TextTransform.None
         };
-        if (!Partner) button.SetAppThemeColor(Button.TextColorProperty, C("#1F2937"), C("#F8FAFC"));
+        if (!Partner) button.SetAppThemeColor(Microsoft.Maui.Controls.Button.TextColorProperty, C("#1F2937"), C("#F8FAFC"));
         button.Clicked += (_, _) => _ = Run(act);
         return button;
     }
