@@ -349,7 +349,7 @@ public partial class Home : ContentPage
         var tripLayout=trip?.DeepClone();
         tripLayout?.AsObject().Remove("position");
         if(trackingMap?.TripId==trip.Str("id"))trackingMap?.Update(trip?["position"]);
-        string next = string.Join("|", tripLayout?.ToJsonString(), profile.ToJsonString(), offers.ToJsonString(), riderResponses?.ToJsonString());
+        string next = string.Join("|", tripLayout?.ToJsonString(), profile.ToJsonString(), OfferSignature(offers), riderResponses?.ToJsonString());
         if (refreshError) { Feedback(""); refreshError = false; }
         if (!force && next == fingerprint)
             return;
@@ -361,6 +361,25 @@ public partial class Home : ContentPage
         Start("home", trip == null ? (Partner ? L("Rider dashboard", "رائیڈر ڈیش بورڈ") : L("Where to?", "کہاں جانا ہے؟")) :
             ChoosingRider(trip) ? L("Choose your rider", "اپنا رائیڈر منتخب کریں") : State(trip.Str("state")));
         if (trip != null) TripCard(trip); else if (Partner) await RiderHome(); else CustomerHome();
+    }
+
+    // Live GPS and the server clock change on every poll. Rebuilding the request cards
+    // for those fields pulls the Accept button out from under the rider's finger.
+    static string OfferSignature(JsonNode node)
+    {
+        if (node is not JsonArray list) return "";
+        var parts = new System.Text.StringBuilder();
+        foreach (var item in list)
+        {
+            if (item == null) continue;
+            parts.Append(item.Str("id")).Append('|')
+                .Append(item.Str("state")).Append('|')
+                .Append(item.Str("expires")).Append('|')
+                .Append(item.Num("fare").ToString(System.Globalization.CultureInfo.InvariantCulture)).Append('|')
+                .Append(item.Num("counterFare").ToString(System.Globalization.CultureInfo.InvariantCulture)).Append('|')
+                .Append(item.Str("customerName")).Append(';');
+        }
+        return parts.ToString();
     }
     bool refreshError;
 

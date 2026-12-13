@@ -47,9 +47,9 @@ public partial class Home
         return button;
     }
 
-    async Task<(long Today, int TodayRides, int Total, long Wallet, double Stars, int Reviews)> PartnerFigures()
+    async Task<(long Today, int TodayRides, int Total, long Wallet, double Stars, int Reviews, long Earned)> PartnerFigures()
     {
-        long today = 0, wallet = 0;
+        long today = 0, wallet = 0, earned = 0;
         int todayRides = 0, total = 0, reviews = 0;
         double stars = 0;
         try
@@ -60,11 +60,12 @@ public partial class Home
             total = (int)earn.Num("totalRides");
             stars = earn.Num("stars");
             reviews = (int)earn.Num("reviews");
+            earned = (long)earn.Num("net");
         }
         catch (Exception) { }
         try { wallet = (long)(await api.Call("wallet")).Num("available"); }
         catch (Exception) { }
-        return (today, todayRides, total, wallet, stars, reviews);
+        return (today, todayRides, total, wallet, stars, reviews, earned);
     }
 
     async Task SetPartnerOnline(bool online)
@@ -129,13 +130,21 @@ public partial class Home
         string meta = string.Join(" · ", new[] { ReviewLabel(profile.Str("review")), profile.Str("plate"), VehicleName(profile.Str("vehicleType")) }.Where(part => part.Length > 0));
         var avail = new Grid
         {
-            ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) },
-            ColumnSpacing = 8
+            ColumnDefinitions = { new ColumnDefinition(GridLength.Auto), new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) },
+            ColumnSpacing = 10
         };
+        if (VehicleArt(profile.Str("vehicleType")).Length > 0)
+            avail.Add(new Border
+            {
+                Content = new Image { Source = VehicleArt(profile.Str("vehicleType")), HeightRequest = 26, Aspect = Aspect.AspectFit },
+                BackgroundColor = C("#14532D"), StrokeThickness = 0, WidthRequest = 44, HeightRequest = 44,
+                StrokeShape = new RoundRectangle { CornerRadius = 22 }, VerticalOptions = LayoutOptions.Center, Padding = 8
+            });
         var left = new VerticalStackLayout { Spacing = 2, VerticalOptions = LayoutOptions.Center };
+        left.Add(Ink(L("Availability", "دستیابی"), 11, "#94A3B8"));
         left.Add(Ink((online ? "● " : "○ ") + (online ? L("Online", "آن لائن") : L("Offline", "آف لائن")), 14, online ? "#4ADE80" : "#94A3B8", true));
         left.Add(Ink(meta, 11, "#94A3B8"));
-        avail.Add(left);
+        avail.Add(left, 1, 0);
         Button side;
         if (blocked)
             side = PillButton(L("Clear dues", "واجبات"), "#3F1D1D", "#FCA5A5", CommissionAccount);
@@ -145,7 +154,7 @@ public partial class Home
             side = PillButton(L("Go Offline", "آف لائن"), "#3F1D1D", "#FCA5A5", () => SetPartnerOnline(false));
         else
             side = PillButton(L("Go Online", "آن لائن"), "#14532D", "#4ADE80", () => SetPartnerOnline(true));
-        avail.Add(side, 1, 0);
+        avail.Add(side, 2, 0);
         DeskCard(avail);
         DeskCard(StatStrip(
             ("PKR " + Rupees(stats.Today), L("Today's cash", "آج کی نقدی"), false),
@@ -163,9 +172,13 @@ public partial class Home
         int offerCount = offers.AsArray().Count;
         if (offerCount == 0)
         {
-            var scan = new VerticalStackLayout { Spacing = 2 };
-            scan.Add(Ink(online ? L("Scanning nearby requests in Quetta...", "کوئٹہ میں قریبی درخواستیں دیکھی جا رہی ہیں...") : L("You are offline", "آپ آف لائن ہیں"), 13, "#F8FAFC", true));
-            scan.Add(Ink(online ? L("Listening for pickups · Keep GPS active", "پک اپ کا انتظار · جی پی ایس آن رکھیں") : L("Tap Go Online to receive requests", "درخواستوں کے لیے آن لائن جائیں"), 11, "#94A3B8"));
+            var scan = new Grid { ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) }, ColumnSpacing = 8 };
+            var words = new VerticalStackLayout { Spacing = 2 };
+            words.Add(Ink(online ? L("Scanning nearby requests in Quetta...", "کوئٹہ میں قریبی درخواستیں دیکھی جا رہی ہیں...") : L("You are offline", "آپ آف لائن ہیں"), 13, "#F8FAFC", true));
+            words.Add(Ink(online ? L("Listening for pickups · Keep GPS active", "پک اپ کا انتظار · جی پی ایس آن رکھیں") : L("Tap Go Online to receive requests", "درخواستوں کے لیے آن لائن جائیں"), 11, "#94A3B8"));
+            scan.Add(words);
+            if (online)
+                scan.Add(new Ellipse { WidthRequest = 10, HeightRequest = 10, Fill = new SolidColorBrush(C("#22C55E")), VerticalOptions = LayoutOptions.Center }, 1, 0);
             var radar = DeskCard(scan);
             radar.Stroke = C(online ? "#166534" : "#1E293B");
         }
@@ -255,10 +268,24 @@ public partial class Home
                 : PillButton(online ? "● " + L("Online", "آن لائن") : "○ " + L("Offline", "آف لائن"), online ? "#14532D" : "#1E293B", online ? "#4ADE80" : "#94A3B8", () => SetPartnerOnline(!online));
         id.Add(presence, 2, 0);
         DeskCard(id);
-        DeskCard(StatStrip(
-            (stats.Total.ToString(CultureInfo.InvariantCulture), L("Total rides", "کل سواریاں"), false),
-            ("PKR " + Rupees(stats.Today), L("Today's cash", "آج کی نقدی"), false),
-            ("PKR " + Rupees(stats.Wallet), L("Wallet", "والیٹ"), true)));
+        DeskCard(new VerticalStackLayout
+        {
+            Spacing = 0,
+            Children =
+            {
+                StatStrip(
+                    (stats.Total.ToString(CultureInfo.InvariantCulture), L("Total rides", "کل سواریاں"), false),
+                    ("PKR " + Rupees(stats.Today), L("Today's cash", "آج کی نقدی"), false),
+                    ("PKR " + Rupees(stats.Wallet), L("Wallet", "والیٹ"), true)),
+                new BoxView { HeightRequest = 1, Color = C("#1E293B"), Margin = new Thickness(8, 2) },
+                new Label
+                {
+                    Text = L("Total earned", "کل آمدنی") + "  ·  PKR " + Rupees(stats.Earned),
+                    FontSize = 14, FontAttributes = FontAttributes.Bold, TextColor = C("#FBBF24"),
+                    HorizontalTextAlignment = TextAlignment.Center, Margin = new Thickness(0, 8, 0, 4)
+                }
+            }
+        });
         var menu = new VerticalStackLayout { Spacing = 0 };
         string docHint = approved ? L("CNIC and licence on file", "شناختی کارڈ اور لائسنس محفوظ") : ReviewLabel(profile.Str("review"));
         DeskLine(menu, L("Vehicle & documents", "گاڑی اور دستاویزات"), docHint, OpenPartnerFile);

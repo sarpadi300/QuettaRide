@@ -44,6 +44,8 @@ services:
       ConnectionStrings__QRDB: Host=db;Database=QRDB;Username=qr_app;Password=${DB_APP_PASSWORD:?missing application database password}
       ReverseProxy__TrustedAddress: ${PROXY_ADDRESS:-127.0.0.1}
       Sharing__PublicBaseUrl: https://ride.sarpadi.com
+      Dispatch__OfferSeconds: 120
+      Dispatch__SearchSeconds: 300
     networks: [default, test-pilot]
     ports:
       - "127.0.0.1:5291:8080"

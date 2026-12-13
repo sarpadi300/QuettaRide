@@ -49,7 +49,9 @@ function add(lat,lng,label,kind){if(!Number.isFinite(lat)||!Number.isFinite(lng)
  const el=document.createElement('span'),badge=document.createElement('span'),halo=document.createElement('span');
  el.className='marker '+kind;badge.className='badge';badge.textContent=label;halo.className='halo';el.append(halo,badge);marks.append(el);
  const pin={xy:project(lat,lng),el,badge,halo,label};pins.push(pin);return pin;}
-const pickName=args.get('hud')==='0'?tr('Device GPS','فون کا مقام'):tr('Pickup','پک اپ');
+const devicePt=mapMotion.point('device'), pickPt=mapMotion.point('pick');
+const nearGps=!!(devicePt&&pickPt&&Math.abs(devicePt.lat-pickPt.lat)<0.00045&&Math.abs(devicePt.lng-pickPt.lng)<0.00045);
+const pickName=(args.get('leg')==='pickup'||(args.get('search')==='1'&&!nearGps))?tr('Pickup','پک اپ'):(nearGps||args.get('search')==='1')?tr('Device GPS','فون کا مقام'):tr('Pickup','پک اپ');
 for(const [key,label,kind] of [['pick',pickName,'pick'],['drop',tr('Drop-off','منزل'),'drop'],['rider',args.has('stale')?tr('Last rider position','آخری مقام'):tr('Rider','رائیڈر'),'rider']]){
  const p=mapMotion.point(key);if(p){points[key]=add(p.lat,p.lng,label,kind+(key==='rider'&&args.has('stale')?' stale':''));if(mapMotion.entrance)land(points[key]);}}
 for(const zone of args.getAll('zone').slice(0,100)){const [lat,lng,count]=zone.split(',').map(Number);if(Number.isInteger(count)&&count>0)add(lat,lng,String(count),'zone');}
@@ -106,12 +108,12 @@ const rings=[];
 function pulseRings(anchor){
  if(args.get('search')!=='1'||!anchor)return;
  const ns='http://www.w3.org/2000/svg';
- [96,176,260].forEach((radius,i)=>{
+ [140,250,380].forEach((radius,i)=>{
   const ring=document.createElementNS(ns,'circle');
-  ring.setAttribute('r',radius);ring.setAttribute('fill','rgba(0,168,107,.20)');ring.setAttribute('stroke','#00A86B');ring.setAttribute('stroke-width','2');
+  ring.setAttribute('r',radius);ring.setAttribute('fill','rgba(22,163,74,.16)');ring.setAttribute('stroke','#16A34A');ring.setAttribute('stroke-width','2');
   ring.style.transformBox='fill-box';ring.style.transformOrigin='center';
   guide.append(ring);rings.push(ring);
-  ring.animate([{transform:'scale(.28)',opacity:.72},{transform:'scale(1)',opacity:.08}],{duration:1700,iterations:Infinity,delay:i*420,easing:'ease-out'});
+  ring.animate([{transform:'scale(.18)',opacity:.85},{transform:'scale(1)',opacity:0}],{duration:2400,iterations:Infinity,delay:i*800,easing:'ease-out'});
  });
 }
 const recenter=document.getElementById('recenter');
@@ -208,9 +210,14 @@ if(!args.has('track'))mapMotion.rider(mapMotion.point('rider'),p=>{
 });
 
 const device=mapMotion.point('device');
-if(device){points.device=add(device.lat,device.lng,tr('Device GPS','فون کا مقام'),'device');fit();}
+if(device)points.device=add(device.lat,device.lng,tr('Device GPS','فون کا مقام'),'device');
+if(args.get('search')==='1' && points.device) points.device.badge.style.setProperty('--tint','#16A34A');
+if(points.device && points.pick && nearGps){
+ if(args.get('search')==='1'){points.pick.el.style.display='none';points.device.badge.style.setProperty('--tint','#16A34A');}
+ else points.device.el.style.display='none';
+}
 pulseRings(points.device||points.pick);
-if(rings.length)draw();
+if(device)fit(); else if(rings.length)draw();
 let vehicleIcon,vehicleText;
 rideTracking.bind((p,stale,heading)=>{
  const marker=points.rider ||= add(p.lat,p.lng,'','rider');

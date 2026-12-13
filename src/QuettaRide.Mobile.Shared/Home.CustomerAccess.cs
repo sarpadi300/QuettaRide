@@ -326,29 +326,39 @@ public partial class Home
         else sheet.Add(ScenicLine(L("Connection settings", "کنکشن کی ترتیبات"), () => { showConnection = true; again(); return Task.CompletedTask; }));
     }
 
+    internal static string FormatCnic(string? raw)
+    {
+        var digits = new string((raw ?? "").Where(char.IsDigit).Take(13).ToArray());
+        if (digits.Length <= 5) return digits;
+        if (digits.Length <= 12) return digits[..5] + "-" + digits[5..];
+        return digits[..5] + "-" + digits[5..12] + "-" + digits[12..];
+    }
+
     void MaskCnic(Entry entry)
     {
         entry.Keyboard = Keyboard.Telephone;
         entry.IsSpellCheckEnabled = false;
         entry.IsTextPredictionEnabled = false;
-        int revision = 0;
-        entry.TextChanged += (_, _) =>
+        entry.MaxLength = 15;
+#if ANDROID
+        void Hook()
         {
-            var digits = new string((entry.Text ?? "").Where(char.IsDigit).Take(13).ToArray());
-            if ((entry.Text ?? "") == digits) return;
-            int mine = ++revision;
-            entry.Dispatcher.Dispatch(() =>
-            {
-                if (mine != revision || (entry.Text ?? "") == digits) return;
-                try
-                {
-                    entry.Text = digits;
-                    entry.CursorPosition = digits.Length;
-                    entry.SelectionLength = 0;
-                }
-                catch (Exception) { }
-            });
+            if (entry.Handler?.PlatformView is not Android.Widget.EditText native) return;
+            if (native.Tag is CnicWatcher) return;
+            var watcher = new CnicWatcher(native);
+            native.Tag = watcher;
+            native.AddTextChangedListener(watcher);
+        }
+        entry.HandlerChanged += (_, _) => Hook();
+        Hook();
+#else
+        entry.Unfocused += (_, _) =>
+        {
+            var text = FormatCnic(entry.Text);
+            if ((entry.Text ?? "") == text) return;
+            try { entry.Text = text; } catch (Exception) { }
         };
+#endif
     }
 
     void CustomerAccountDetails()
@@ -458,3 +468,42 @@ public partial class Home
         sheet.Add(ScenicLine(L("Check the details again", "تفصیل دوبارہ دیکھیں"), () => { shownResetCode = ""; CustomerRecovery(false); return Task.CompletedTask; }));
     }
 }
+
+#if ANDROID
+sealed class CnicWatcher : Java.Lang.Object, Android.Text.ITextWatcher
+{
+    readonly Android.Widget.EditText field;
+    bool busy;
+    public CnicWatcher(Android.Widget.EditText field) => this.field = field;
+    public void BeforeTextChanged(Java.Lang.ICharSequence? s, int start, int count, int after) { }
+    public void OnTextChanged(Java.Lang.ICharSequence? s, int start, int before, int count) { }
+    public void AfterTextChanged(Android.Text.IEditable? editable)
+    {
+        if (busy || editable == null) return;
+        var now = editable.ToString();
+        if (Home.FormatCnic(now) == now) return;
+        busy = true;
+        field.Post(() =>
+        {
+            bool removed = false;
+            try
+            {
+                var current = field.Text ?? "";
+                var formatted = Home.FormatCnic(current);
+                if (formatted == current) return;
+                field.RemoveTextChangedListener(this);
+                removed = true;
+                field.SetText(formatted, Android.Widget.TextView.BufferType.Normal);
+                int end = Math.Min(formatted.Length, field.Text?.Length ?? 0);
+                if (end >= 0) field.SetSelection(end);
+            }
+            catch (Exception) { }
+            finally
+            {
+                if (removed) field.AddTextChangedListener(this);
+                busy = false;
+            }
+        });
+    }
+}
+#endif

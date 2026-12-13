@@ -161,8 +161,8 @@ internal static class BookingMap
 
     static void SnapRoad(WebView web, string leg, string roadPath, JsonNode? pickup, JsonNode? destination, JsonNode? rider, JsonNode? devicePoint)
     {
-        if (roadPath.Length > 0) return;
-        JsonNode? start = leg == "pickup" ? rider ?? devicePoint : pickup;
+        if (roadPath.Length > 0 && leg != "pickup") return;
+        JsonNode? start = leg == "pickup" ? rider ?? devicePoint ?? pickup : pickup;
         JsonNode? end = leg == "pickup" ? pickup : destination;
         if (start == null || end == null) return;
         double aLat = start.Num("lat"), aLng = start.Num("lng"), bLat = end.Num("lat"), bLng = end.Num("lng");
@@ -189,17 +189,33 @@ internal static class BookingMap
         lock (roadCache) if (roadCache.TryGetValue(key, out var cached)) return cached;
         try
         {
-            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(6) };
-            var url = FormattableString.Invariant($"https://router.project-osrm.org/route/v1/driving/{aLng:0.######},{aLat:0.######};{bLng:0.######},{bLat:0.######}?overview=full&geometries=polyline");
-            using var response = await http.GetAsync(url);
-            if (!response.IsSuccessStatusCode) return "";
-            using var doc = System.Text.Json.JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-            if (!doc.RootElement.TryGetProperty("routes", out var routes) || routes.GetArrayLength() == 0) return "";
-            var geometry = routes[0].TryGetProperty("geometry", out var line) ? line.GetString() ?? "" : "";
-            if (geometry.Length is < 21 or > 16000) return "";
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(8) };
+            http.DefaultRequestHeaders.UserAgent.ParseAdd("QuettaRide/0.2");
+            string geometry = "";
+            foreach (var root in new[]
+            {
+                "https://router.project-osrm.org/route/v1/driving/",
+                "https://routing.openstreetmap.de/routed-car/route/v1/driving/"
+            })
+            {
+                geometry = await ReadRoute(http, root, aLat, aLng, bLat, bLng);
+                if (geometry.Length > 0) break;
+            }
+            if (geometry.Length == 0) return "";
             return Remember(key, geometry);
         }
         catch (Exception) { return ""; }
+    }
+
+    static async Task<string> ReadRoute(HttpClient http, string root, double aLat, double aLng, double bLat, double bLng)
+    {
+        var url = FormattableString.Invariant($"{root}{aLng:0.######},{aLat:0.######};{bLng:0.######},{bLat:0.######}?overview=full&geometries=polyline");
+        using var response = await http.GetAsync(url);
+        if (!response.IsSuccessStatusCode) return "";
+        using var doc = System.Text.Json.JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        if (!doc.RootElement.TryGetProperty("routes", out var routes) || routes.GetArrayLength() == 0) return "";
+        var geometry = routes[0].TryGetProperty("geometry", out var line) ? line.GetString() ?? "" : "";
+        return geometry.Length is < 8 or > 16000 ? "" : geometry;
     }
 
     static string Remember(string key, string geometry)

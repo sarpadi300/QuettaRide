@@ -185,7 +185,7 @@ public partial class Home
     void FrontBooking()
     {
         Glass(true);
-        quoteMore = false;
+        quoteMore = true;
         var types = CustomerVehicleTypes();
         if (types.Count > 0 && !types.Contains(service == "Parcel" ? "Parcel" : vehicle))
         {
@@ -1090,7 +1090,7 @@ public partial class Home
                 ? L("Pay ", "ادا کریں ") + payWord + " Rs. " + Rupees(fare)
                 : due <= 0
                     ? L("Credits cover this fare. Payable Rs. 0.", "کریڈٹ پورا کرایہ ہے۔ واجب Rs. 0۔")
-                    : L("Credits Rs. ", "کریڈٹ Rs. ") + Rupees(credit) + L(" · Pay ", " · ادا ") + payWord + " Rs. " + Rupees(due);
+                    : L("Credits Rs. ", "کریڈٹ Rs. ") + Rupees(credit) + " · " + (cash ? L("Pay cash Rs. ", "نقد Rs. ") : L("Pay online Rs. ", "آن لائن Rs. ")) + Rupees(due);
             if (deducted != null) deducted.Text = "-Rs. " + Rupees(credit);
             if (remain != null) remain.Text = "Rs. " + Rupees(canCredit && spendCredits ? due : fare);
         }
@@ -1106,7 +1106,6 @@ public partial class Home
         accept.Add(auto);
         accept.Add(AcceptToggle(), 1, 0);
         sheet.Add(accept);
-        sheet.Add(PayPills());
         var creditCard = new VerticalStackLayout { Spacing = 6 };
         var creditHead = new Grid { ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) } };
         creditHead.Add(new Label { Text = L("Use Credit / Bonus", "کریڈٹ / بونس استعمال کریں"), FontSize = 14, FontAttributes = FontAttributes.Bold, TextColor = C("#14532D"), VerticalOptions = LayoutOptions.Center });
@@ -1115,7 +1114,7 @@ public partial class Home
         var creditBody = new Grid { ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) } };
         var creditFacts = new VerticalStackLayout { Spacing = 4 };
         var deductedRow = new HorizontalStackLayout { Spacing = 4 };
-        deductedRow.Add(new Label { Text = L("Available Rs. ", "دستیاب Rs. ") + Rupees(walletPaisa) + " ·", FontSize = 12, TextColor = C("#166534"), VerticalOptions = LayoutOptions.Center });
+        deductedRow.Add(new Label { Text = L("Available: Rs. ", "دستیاب: Rs. ") + Rupees(walletPaisa) + " · " + L("Deducted: ", "کٹوتی: "), FontSize = 12, TextColor = C("#166534"), VerticalOptions = LayoutOptions.Center });
         deducted = new Label { Text = "-Rs. 0", FontSize = 12, FontAttributes = FontAttributes.Bold, TextColor = C("#166534"), VerticalOptions = LayoutOptions.Center };
         deductedRow.Add(deducted);
         creditFacts.Add(deductedRow);
@@ -1139,13 +1138,17 @@ public partial class Home
             IsVisible = chosenPayment == "Cash" && billingCompanyId == null,
             StrokeShape = new RoundRectangle { CornerRadius = 12 }
         };
-        sheet.Add(creditHost);
         PaintFare(offeredFarePaisa ?? (long)estimate.Num("fare"));
         if (service == "Parcel") ParcelFields(sheet);
         var more = new Button { Text = quoteMore ? L("Hide options ▲", "اختیارات چھپائیں") : L("More options", "مزید اختیارات"), BackgroundColor = Colors.Transparent, TextColor = C("#475569"), FontSize = 13, FontAttributes = FontAttributes.Bold };
         more.Clicked += (_, _) => { quoteMore = !quoteMore; ShowQuote(); };
         sheet.Add(more);
-        if (quoteMore) ExtraQuoteOptions(sheet);
+        if (quoteMore)
+        {
+            sheet.Add(PayPills());
+            sheet.Add(creditHost);
+            ExtraQuoteOptions(sheet);
+        }
         root.Add(new ScrollView { MaximumHeightRequest = 460, Content = sheet }, 0, 1);
         Stage.Add(root);
     }
@@ -1354,8 +1357,8 @@ public partial class Home
                 ? L("Tap +5 for faster pickup or -5 to lower offer", "+5 جلدی پک اپ، −5 کم پیشکش")
                 : L("+5 faster pickup  •  -5 longer wait", "+5 جلدی پک اپ  •  −5 زیادہ انتظار")
         };
-        var rows = new VerticalStackLayout { Spacing = 10, Padding = new Thickness(14) };
-        rows.Add(pill);
+        var rows = new VerticalStackLayout { Spacing = 8, Padding = go == null ? new Thickness(14) : new Thickness(2, 0) };
+        if (go == null) rows.Add(pill);
         rows.Add(hint);
         if (go != null)
         {
@@ -1367,7 +1370,7 @@ public partial class Home
             rows.Add(go);
         }
         var host = new Grid();
-        host.Add(new BoxView { Color = C("#E8F8F0"), CornerRadius = 20, HorizontalOptions = LayoutOptions.Fill, VerticalOptions = LayoutOptions.Fill });
+        host.Add(new BoxView { Color = go == null ? C("#E8F8F0") : Colors.Transparent, CornerRadius = 20, HorizontalOptions = LayoutOptions.Fill, VerticalOptions = LayoutOptions.Fill });
         host.Add(rows);
         higher.Clicked += (_, _) => Change(step);
         lower.Clicked += (_, _) => Change(-step);

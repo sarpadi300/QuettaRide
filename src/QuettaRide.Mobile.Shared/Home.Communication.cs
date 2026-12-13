@@ -185,7 +185,7 @@ public partial class Home
             : (ride?.Str("partner") is { Length: > 0 } riderName ? riderName : L("Rider", "رائیڈر"));
         chatName = name;
         var quote = ride?["quote"];
-        string fare = quote == null ? "" : "Rs. " + Rupees((long)quote.Num("fare"));
+        string fare = quote == null ? "" : "PKR " + Rupees((long)quote.Num("fare"));
         string where = quote?.Str("destination") ?? "";
         string starsValue = Partner
             ? (ride != null && ride.Num("customerStars") > 0 ? ride.Num("customerStars").ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " ★" : "")
@@ -212,26 +212,35 @@ public partial class Home
         var title = new Label { Text = name, TextColor = Colors.White, FontAttributes = FontAttributes.Bold, FontSize = 16 };
         titles.Add(starsValue.Length > 0 ? new Label { Text = name + "  " + starsValue, TextColor = Colors.White, FontAttributes = FontAttributes.Bold, FontSize = 16 } : title);
         if (vehicle.Length > 0) titles.Add(new Label { Text = vehicle, TextColor = Color.FromRgba(255, 255, 255, 0.9), FontSize = 12 });
-        var call = new Button { Text = "☎", TextColor = C("#1B8F4A"), BackgroundColor = Colors.White, CornerRadius = 18, WidthRequest = 36, HeightRequest = 36, Padding = 0 };
-        var whats = new Button { Text = "W", TextColor = Colors.White, BackgroundColor = C("#25D366"), CornerRadius = 18, WidthRequest = 36, HeightRequest = 36, Padding = 0, FontAttributes = FontAttributes.Bold };
+        var call = new Button { Text = "☎", TextColor = C("#16A34A"), BackgroundColor = Colors.White, CornerRadius = 18, WidthRequest = 36, HeightRequest = 36, Padding = 0, FontSize = 16 };
+        var whats = new Button { Text = "W", TextColor = C("#16A34A"), BackgroundColor = Colors.White, CornerRadius = 18, WidthRequest = 36, HeightRequest = 36, Padding = 0, FontAttributes = FontAttributes.Bold, FontSize = 16 };
         call.Clicked += (_, _) => { if (phone.Length > 0) _ = Run(() => Dial(phone)); };
-        whats.Clicked += (_, _) => _ = Run(async () =>
-        {
-            if (phone.Length == 0) return;
-            var digits = new string(phone.Where(char.IsDigit).ToArray());
-            if (!await Launcher.Default.TryOpenAsync(new Uri("https://wa.me/" + digits))) await Dial(phone);
-        });
+        whats.Clicked += (_, _) => { if (phone.Length > 0) _ = Run(() => OpenWhatsApp(phone)); };
         head.Add(back);
         head.Add(avatar, 1, 0);
         head.Add(titles, 2, 0);
         head.Add(call, 3, 0);
         head.Add(whats, 4, 0);
         root.Add(head);
-        root.Add(new Label
+        string pickupName = quote?.Str("pickup") ?? "";
+        string vehicleKind = quote?.Str("vehicleType") ?? ride?.Str("vehicle") ?? "";
+        var strip = new Grid
         {
-            Text = (fare.Length > 0 ? L("Trip Fare: ", "کرایہ: ") + fare : "") + (where.Length > 0 ? L("  ·  Heading to ", "  ·  روانہ ") + where : ""),
-            BackgroundColor = C("#DCFCE7"), TextColor = C("#166534"), Padding = new Thickness(14, 8), FontSize = 13
-        }, 0, 1);
+            BackgroundColor = C("#DCFCE7"), Padding = new Thickness(12, 8), ColumnSpacing = 8,
+            ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) }
+        };
+        strip.Add(new Label
+        {
+            Text = pickupName.Length > 0 ? L("Pickup: ", "پک اپ: ") + pickupName : (where.Length > 0 ? where : ""),
+            TextColor = C("#14532D"), FontSize = 12, FontAttributes = FontAttributes.Bold, VerticalOptions = LayoutOptions.Center,
+            LineBreakMode = LineBreakMode.TailTruncation
+        });
+        strip.Add(new Label
+        {
+            Text = (fare.Length > 0 ? fare : "") + (vehicleKind.Length > 0 ? " · " + VehicleName(vehicleKind) : ""),
+            TextColor = C("#14532D"), FontSize = 12, FontAttributes = FontAttributes.Bold, VerticalOptions = LayoutOptions.Center
+        }, 1, 0);
+        root.Add(strip, 0, 1);
         chatRows = new VerticalStackLayout { Spacing = 8, Padding = new Thickness(12, 12) };
         root.Add(new ScrollView { Content = chatRows }, 0, 2);
         var quick = new HorizontalStackLayout { Spacing = 6, Padding = new Thickness(10, 4) };
@@ -245,7 +254,7 @@ public partial class Home
             chatOperation = chatPendingText = "";
             await RefreshChat();
         }
-        foreach (var reply in new[] { L("I am here", "میں یہاں ہوں"), L("Where are you?", "آپ کہاں ہیں؟"), L("Please call me", "مجھے کال کریں"), L("5 mins away", "5 منٹ دور") })
+        foreach (var reply in new[] { L("I am here", "میں یہاں ہوں"), L("Where are you?", "آپ کہاں ہیں؟"), L("Please call me", "مجھے کال کریں"), L("2 mins away", "2 منٹ دور") })
         {
             string text = reply;
             var chip = new Button
@@ -258,7 +267,11 @@ public partial class Home
             quick.Add(chip);
         }
         root.Add(new ScrollView { Orientation = ScrollOrientation.Horizontal, Content = quick }, 0, 3);
-        chatInput = new Entry { Text = chatPendingText, Placeholder = L("Type a message...", "پیغام لکھیں..."), MaxLength = 500, BackgroundColor = Colors.White };
+        chatInput = new Entry
+        {
+            Text = chatPendingText, Placeholder = L("Type a message...", "پیغام لکھیں..."), MaxLength = 500,
+            BackgroundColor = Colors.White, TextColor = C("#0F172A"), PlaceholderColor = C("#64748B")
+        };
         fields.Add(chatInput);
         chatInput.TextChanged += (_, e) => { var text = e.NewTextValue ?? ""; if (text != chatPendingText) { chatOperation = ""; chatPendingText = text; } };
         chatSend = new Button { Text = "➤", TextColor = Colors.White, BackgroundColor = C("#16A34A"), CornerRadius = 20, WidthRequest = 40, HeightRequest = 40, Padding = 0 };
@@ -274,6 +287,18 @@ public partial class Home
         Stage.Add(root);
         await RefreshChat();
     }
+    async Task OpenWhatsApp(string phone)
+    {
+        var digits = new string((phone ?? "").Where(char.IsDigit).ToArray());
+        if (digits.StartsWith("00")) digits = digits[2..];
+        else if (digits.StartsWith('0') && digits.Length >= 10) digits = "92" + digits[1..];
+        if (digits.Length < 10)
+            throw new InvalidOperationException(L("This number cannot open WhatsApp.", "یہ نمبر واٹس ایپ نہیں کھول سکتا۔"));
+        foreach (var target in new[] { "whatsapp://send?phone=" + digits, "https://api.whatsapp.com/send?phone=" + digits, "https://wa.me/" + digits })
+            if (await Launcher.Default.TryOpenAsync(new Uri(target))) return;
+        throw new InvalidOperationException(L("WhatsApp is not installed on this phone.", "اس فون پر واٹس ایپ موجود نہیں۔"));
+    }
+
     async Task RefreshChat()
     {
         string id = chatId;
@@ -334,9 +359,7 @@ public partial class Home
         var phone=info.Str("supportPhone").Trim();var wa=info.Str("supportWhatsApp").Trim();
         Contact(L("Call support","سپورٹ کو کال کریں"),phone,"service_call",()=>Dial(phone));
         if(info.Str("supportHours").Length>0)Body.Add(Caption(info.Str("supportHours")));
-        Contact(L("WhatsApp support","واٹس ایپ سپورٹ"),wa,"service_chat",async()=>{
-            if(!await Launcher.Default.TryOpenAsync(new Uri("https://wa.me/"+wa.TrimStart('+'))))throw new InvalidOperationException(L("WhatsApp could not open.","واٹس ایپ نہیں کھل سکا۔"));
-        });
+        Contact(L("WhatsApp support","واٹس ایپ سپورٹ"),wa,"service_chat",()=>OpenWhatsApp(wa));
         Back();return Task.CompletedTask;
     }
 }

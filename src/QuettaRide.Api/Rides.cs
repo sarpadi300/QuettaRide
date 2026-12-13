@@ -234,7 +234,7 @@ public sealed partial class Rides(RideDb db,IRoutes routes,IConfiguration cfg,ID
         if(slots<=0||(!t.CustomerChooses&&pending>0))return;
         var q=await db.Set<Quote>().FindAsync(t.QuoteId)??throw new RuleError("Quote missing.");
         foreach(var p in (await Eligible(q)).Where(p=>offers.All(x=>x.RiderId!=p.Id||x.State=="Cancelled")).Take(slots)){
-            db.Add(new Offer{TripId=t.Id,RiderId=p.Id,Created=Now,Expires=new[]{Now.AddSeconds(Setting("OfferSeconds",30)),t.Deadline}.Min(),PickupKm=p.Km});Notice(p.Id,"Offer",t.Id);
+            db.Add(new Offer{TripId=t.Id,RiderId=p.Id,Created=Now,Expires=new[]{Now.AddSeconds(Setting("OfferSeconds",120)),t.Deadline}.Min(),PickupKm=p.Km});Notice(p.Id,"Offer",t.Id);
         }
     }
     public async Task<List<Account>> DispatchChoices(Trip trip)
@@ -259,7 +259,7 @@ public sealed partial class Rides(RideDb db,IRoutes routes,IConfiguration cfg,ID
             var q=(await db.Set<Quote>().FindAsync(trip.QuoteId))!;
             var position=await db.Set<Position>().SingleAsync(p=>p.RiderId==rider);
             chosen=new Offer{TripId=trip.Id,RiderId=rider,Created=Now,PickupKm=Rules.Km(position.Lat,position.Lng,q.PickLat,q.PickLng),
-                Expires=new[]{Now.AddSeconds(Setting("OfferSeconds",30)),trip.Deadline}.Min()};
+                Expires=new[]{Now.AddSeconds(Setting("OfferSeconds",120)),trip.Deadline}.Min()};
             db.Add(chosen);
         }
         Notice(rider,"Offer",trip.Id);

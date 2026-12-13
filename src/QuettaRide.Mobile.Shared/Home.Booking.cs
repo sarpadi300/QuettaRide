@@ -82,8 +82,9 @@ public partial class Home
         feed?.Update(rider);
         string leg = Partner && state is "Assigned" or "Arrived" ? "pickup" : "";
         bool bare = Partner && !directions;
+        string road = leg == "pickup" ? "" : quote.Str("roadPath");
         var map = BookingMap.Create(DevelopmentMap, api.Address, from, to, rider: rider,
-            previousRider: previous, animateEntrance: !sameTrip,feed:feed,vehicle:quote.Str("vehicleType"),roadPath:quote.Str("roadPath"),riderLabel:riderLabel,leg:leg,bare:bare,mapChrome:!bare);
+            previousRider: previous, animateEntrance: !sameTrip,feed:feed,vehicle:quote.Str("vehicleType"),roadPath:road,riderLabel:riderLabel,leg:leg,bare:bare,mapChrome:!bare);
         if (bare && map is WebView web)
         {
             var frame = new Grid { HeightRequest = 220 };
@@ -93,7 +94,8 @@ public partial class Home
             {
                 if (web.Handler != null) await web.EvaluateJavaScriptAsync("document.getElementById('recenter')&&document.getElementById('recenter').click()");
             }));
-            tools.Add(MapDot("⛶", () => OpenRoadMap(from, to, rider, quote, leg, riderLabel)));
+            if (state != "Arrived")
+                tools.Add(MapDot("⛶", () => OpenRoadMap(from, to, rider, quote, leg, riderLabel)));
             frame.Add(tools);
             Body.Add(new Border
             {
@@ -103,6 +105,7 @@ public partial class Home
         }
         else Body.Add(Panel(map, 0));
         if (!directions && !Partner) return;
+        if (state == "Arrived") return;
         bool toPickup=Partner && state is "Assigned" or "Arrived";
         Link(toPickup?L("Navigate to pickup","پک اپ تک راستہ"):L("Open in Google Maps","گوگل میپس میں کھولیں"), L("Turn by turn","موڑ در موڑ"), async () =>
         {
