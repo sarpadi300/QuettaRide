@@ -31,12 +31,14 @@ public partial class Home
     void FeedbackPopup(JsonNode ride)
     {
         string id = ride.Str("id");
-        if (Preferences.Get("skip-rate-" + id, false)) return;
+        if (Preferences.Get("skip-rate-" + id, false) || ride["rated"]?.GetValue<bool>() == true) return;
+        feedbackOpen = !Partner;
         int stars = 0;
         var picked = new HashSet<string>();
         var dim = new Grid { BackgroundColor = Color.FromRgba(15, 23, 42, 0.55) };
         void ClosePopup()
         {
+            feedbackOpen = false;
             Preferences.Set("skip-rate-" + id, true);
             Stage.Clear();
             Stage.IsVisible = false;
@@ -119,6 +121,7 @@ public partial class Home
             if (!string.IsNullOrWhiteSpace(comment.Text)) note = (note.Length > 0 ? note + ". " : "") + comment.Text.Trim();
             if (note.Length > 500) note = note[..500];
             await api.Call((Partner ? "partner" : "customer") + "/trips/" + id + "/rating", new { stars = score, message = note });
+            feedbackOpen = false;
             Preferences.Set("skip-rate-" + id, true);
             RideAudio.Play(RideCue.Confirm);
             ClosePopup();

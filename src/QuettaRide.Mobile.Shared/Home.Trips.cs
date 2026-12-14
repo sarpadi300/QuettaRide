@@ -457,7 +457,7 @@ public partial class Home
             if (state == "InProgress" && ride["parcel"] is JsonNode delivery)
                 DeliveryControls(id, delivery);
             else if (state == "InProgress" && ride["manualPayment"] == null)
-                Button(L("Complete trip", "سفر مکمل کریں"), () => UpdateTrip(id, "complete"));
+                Button(L("Complete ride · cash received", "سفر مکمل · نقد وصول"), () => FinishRide(id, ride));
             bool drop = state == "InProgress";
             Link(L("Open navigation", "راستہ دیکھیں"), drop ? quote.Str("destination") : quote.Str("pickup"),
                  () => Microsoft.Maui.ApplicationModel.Map.OpenAsync(quote.Num(drop ? "dropLat" : "pickLat"),
@@ -627,7 +627,7 @@ public partial class Home
         if (state == "InProgress" && ride["parcel"] is JsonNode delivery)
             DeliveryControls(id, delivery);
         else if (state == "InProgress" && ride["manualPayment"] == null)
-            ConfirmComplete(id, quote);
+            ConfirmComplete(id, ride);
         if (state == "InProgress" && ride["manualPayment"] is JsonNode manualPayment)
             DirectRidePayment(ride, manualPayment);
         if (state is "Assigned" or "Arrived")
@@ -730,39 +730,57 @@ public partial class Home
         });
     }
 
-    void ConfirmComplete(string id, JsonNode quote)
+    void ConfirmComplete(string id, JsonNode ride)
     {
-        string money = quote.Money("fare");
-        string ready = "✓  " + L("Complete Ride · Collect ", "سفر مکمل · وصول ") + money;
-        string again = L("Tap again to confirm ", "تصدیق کے لیے دوبارہ دبائیں ") + money;
-        bool armed = false;
+        string money = ride["quote"].Money("fare");
         var button = new Button
         {
-            Text = ready, BackgroundColor = C("#16A34A"), TextColor = Colors.White, FontAttributes = FontAttributes.Bold,
-            CornerRadius = 12, HeightRequest = 50, TextTransform = TextTransform.None, FontSize = 15, Margin = new Thickness(0, 8, 0, 0)
+            Text = "✓  " + L("Complete ride · cash received ", "سفر مکمل · نقد وصول ") + money,
+            BackgroundColor = C("#16A34A"), TextColor = Colors.White, FontAttributes = FontAttributes.Bold,
+            CornerRadius = 12, HeightRequest = 54, TextTransform = TextTransform.None, FontSize = 16, Margin = new Thickness(0, 8, 0, 0)
         };
-        button.Clicked += (_, _) =>
-        {
-            if (!armed)
-            {
-                armed = true;
-                button.Text = again;
-                button.BackgroundColor = C("#D97706");
-                button.TextColor = C("#FFFBEB");
-                _ = Task.Delay(3500).ContinueWith(_ => MainThread.BeginInvokeOnMainThread(() =>
-                {
-                    if (!armed) return;
-                    armed = false;
-                    button.Text = ready;
-                    button.BackgroundColor = C("#16A34A");
-                    button.TextColor = Colors.White;
-                }));
-                return;
-            }
-            armed = false;
-            _ = Run(() => UpdateTrip(id, "complete"));
-        };
+        button.Clicked += (_, _) => _ = Run(() => FinishRide(id, ride));
         Body.Add(button);
+    }
+
+    static bool CashCollectable(JsonNode ride)
+    {
+        if (ride.Str("state") != "Completed" || ride["cash"] != null) return false;
+        if (ride["walletPaid"]?.GetValue<bool>() == true) return false;
+        if (ride["payment"].Str("method") is "Company" or "Wallet") return false;
+        if (ride["manualPayment"] != null) return false;
+        var choice = ride.Str("paymentChoice");
+        return choice.Length == 0 || choice == "Cash";
+    }
+
+    async Task FinishRide(string id, JsonNode ride)
+    {
+        await api.Call("trips/" + id, new { action = "complete", operation = id + "-done" });
+        JsonNode updated;
+        try { updated = await api.Call("trips/" + id); }
+        catch (Exception)
+        {
+            Flash(L("Ride ended", "سفر ختم ہو گیا"));
+            await Dashboard();
+            return;
+        }
+        if (CashCollectable(updated))
+        {
+            long due = updated["cashDue"] == null ? (long)updated["quote"].Num("fare") : (long)updated.Num("cashDue");
+            if (due < 0) due = 0;
+            try
+            {
+                await api.Call("trips/" + id, new { action = "cash", amount = due, operation = id + "-cash" });
+                updated = await api.Call("trips/" + id);
+            }
+            catch (Exception ex) { Flash(ex.Message); }
+        }
+        RideAudio.Play(RideCue.Confirm);
+        bool recorded = updated["cash"] != null || updated["walletPaid"]?.GetValue<bool>() == true;
+        Flash(recorded
+            ? L("Ride ended. Cash recorded.", "سفر ختم۔ نقد درج ہو گئی۔")
+            : L("Ride ended", "سفر ختم ہو گیا"));
+        ShowDetails(id, updated);
     }
 
     void SlideBar(string label, Func<Task> act)

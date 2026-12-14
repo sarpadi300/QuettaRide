@@ -11,7 +11,7 @@ public partial class Home : ContentPage
     string screen = "loading", fingerprint = "", phone = "", challenge = "", bookingKey = "", note = "";
     string detailId = "", developmentCode = "", verificationCode = "", serverDraft = "", searchTerm = "";
     string displayedTripId = "", displayedTripState = "";
-    bool detailFromHistory, choosingOrigin, showConnection, gpsNeeded, autoAccept = true, seenStopHint;
+    bool detailFromHistory, choosingOrigin, showConnection, gpsNeeded, autoAccept = true, seenStopHint, feedbackOpen;
     readonly List<JsonNode> rideStops = new();
     JsonNode? pickup, destination, estimate, trip, profile, chosenPin;
     JsonNode offers = new JsonArray(), info = new JsonObject();
@@ -343,6 +343,11 @@ public partial class Home : ContentPage
         {
             try { detailFromHistory = false; await Details(last); Preferences.Remove(resumeKey); return; }
             catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound) { Preferences.Remove(resumeKey); }
+        }
+        if (feedbackOpen && !Partner)
+        {
+            if (trip != null && trip.Str("state") != "Completed") feedbackOpen = false;
+            else return;
         }
         // The server clock changes on every response. Trip controls only need redrawing when data changes.
         trip?.AsObject().Remove("serverTime");

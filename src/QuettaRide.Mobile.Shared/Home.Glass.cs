@@ -238,25 +238,29 @@ public partial class Home
     View HomeMode()
     {
         var row = new Grid { ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Star) }, ColumnSpacing = 8 };
-        void Chip(string kind, string label, int column)
+        View Chip(string kind, string label, string icon)
         {
             bool on = kind == "Parcel" ? service == "Parcel" : service != "Parcel";
-            var button = new Button
+            var inner = new HorizontalStackLayout { Spacing = 8, HorizontalOptions = LayoutOptions.Center, Padding = new Thickness(6, 0) };
+            inner.Add(new Image { Source = icon, HeightRequest = 28, WidthRequest = 36, VerticalOptions = LayoutOptions.Center });
+            inner.Add(new Label { Text = label, FontAttributes = FontAttributes.Bold, FontSize = 17, TextColor = on ? Colors.White : C("#166534"), VerticalOptions = LayoutOptions.Center });
+            var pill = new Border
             {
-                Text = label, FontAttributes = FontAttributes.Bold, TextTransform = TextTransform.None, CornerRadius = 18, HeightRequest = 42,
-                BackgroundColor = on ? C("#22C55E") : Color.FromRgba(255, 255, 255, 0.72),
-                TextColor = on ? Colors.White : C("#166534")
+                Content = inner, HeightRequest = 50, BackgroundColor = on ? C("#22C55E") : Colors.White,
+                Stroke = on ? Colors.Transparent : C("#86EFAC"), StrokeThickness = on ? 0 : 1.6,
+                StrokeShape = new RoundRectangle { CornerRadius = 25 }
             };
-            button.Clicked += (_, _) =>
+            Tap(pill, () =>
             {
                 service = kind;
                 if (kind == "Parcel" && vehicle is not ("Bike" or "Rickshaw")) vehicle = "Bike";
                 FrontBooking();
-            };
-            row.Add(button, column, 0);
+                return Task.CompletedTask;
+            });
+            return pill;
         }
-        Chip("Ride", L("Ride", "سواری"), 0);
-        Chip("Parcel", L("Parcel", "پارسل"), 1);
+        row.Add(Chip("Ride", L("Ride", "سواری"), "vehicle_bike"));
+        row.Add(Chip("Parcel", L("Parcel", "پارسل"), "service_parcel"));
         return row;
     }
 
@@ -345,9 +349,10 @@ public partial class Home
 
     View RideButton(bool open)
     {
-        var art = new HorizontalStackLayout { Spacing = 2, HorizontalOptions = LayoutOptions.Center };
-        art.Add(new Image { Source = service == "Parcel" ? "service_parcel" : "vehicle_car", HeightRequest = 40, WidthRequest = 54 });
-        if (service != "Parcel") art.Add(new Image { Source = "vehicle_rickshaw", HeightRequest = 40, WidthRequest = 46 });
+        var art = new HorizontalStackLayout { Spacing = 6, HorizontalOptions = LayoutOptions.Center };
+        art.Add(new Image { Source = service == "Parcel" ? "service_parcel" : "vehicle_bike", HeightRequest = 36, WidthRequest = 42 });
+        if (service != "Parcel") art.Add(new Image { Source = "vehicle_rickshaw", HeightRequest = 36, WidthRequest = 42 });
+        if (service != "Parcel") art.Add(new Image { Source = "vehicle_car", HeightRequest = 36, WidthRequest = 42 });
         var word = new Label { Text = service == "Parcel" ? L("Book parcel", "پارسل بک") : L("Go", "چلیں"), FontAttributes = FontAttributes.Bold, FontSize = 16, TextColor = C("#16A34A"), HorizontalTextAlignment = TextAlignment.Center };
         var stack = new VerticalStackLayout { Spacing = 2, Padding = new Thickness(8, 8), Children = { art, word } };
         var ride = new Border
@@ -1187,7 +1192,12 @@ public partial class Home
             StrokeShape = new RoundRectangle { CornerRadius = 12 }
         };
         PaintFare(offeredFarePaisa ?? (long)estimate.Num("fare"));
-        var more = new Button { Text = quoteMore ? L("Hide options ▲", "اختیارات چھپائیں") : L("More options", "مزید اختیارات"), BackgroundColor = Colors.Transparent, TextColor = C("#475569"), FontSize = 13, FontAttributes = FontAttributes.Bold };
+        var more = new Button
+        {
+            Text = (quoteMore ? "▴  " : "⚙  ") + (quoteMore ? L("Hide options", "اختیارات چھپائیں") : L("More options", "مزید اختیارات")),
+            BackgroundColor = C("#EEF2FF"), TextColor = C("#1E3A8A"), BorderColor = C("#A5B4FC"), BorderWidth = 1.6,
+            CornerRadius = 23, HeightRequest = 46, FontAttributes = FontAttributes.Bold, TextTransform = TextTransform.None, FontSize = 15
+        };
         more.Clicked += (_, _) => { quoteMore = !quoteMore; ShowQuote(); };
         sheet.Add(more);
         if (quoteMore)
@@ -1267,15 +1277,16 @@ public partial class Home
     View ModeRow()
     {
         var row = new Grid { ColumnDefinitions = { new ColumnDefinition(GridLength.Auto), new ColumnDefinition(GridLength.Auto), new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) } };
-        View Mode(string kind, string label)
+        View Mode(string kind, string label, string icon)
         {
             bool on = service == kind;
-            var button = new Button
-            {
-                Text = label, FontAttributes = FontAttributes.Bold, TextTransform = TextTransform.None, CornerRadius = 16, HeightRequest = 36,
-                BackgroundColor = on ? C("#E7FBF1") : Colors.Transparent, TextColor = on ? C("#16A34A") : C("#6B7280"), Padding = new Thickness(14, 0)
-            };
-            button.Clicked += (_, _) => _ = Run(async () =>
+            var inner = new HorizontalStackLayout { Spacing = 6, Padding = new Thickness(8, 0), HorizontalOptions = LayoutOptions.Center };
+            inner.Add(new Image { Source = icon, HeightRequest = 22, WidthRequest = 28, VerticalOptions = LayoutOptions.Center });
+            inner.Add(new Label { Text = label, FontAttributes = FontAttributes.Bold, FontSize = 15, TextColor = on ? C("#16A34A") : C("#6B7280"), VerticalOptions = LayoutOptions.Center });
+            var stack = new VerticalStackLayout { Spacing = 1, Padding = new Thickness(4, 4, 4, 0) };
+            stack.Add(inner);
+            stack.Add(new BoxView { HeightRequest = 3, WidthRequest = 42, CornerRadius = 2, Color = on ? C("#22C55E") : Colors.Transparent, HorizontalOptions = LayoutOptions.Center });
+            Tap(stack, async () =>
             {
                 if (service == kind) return;
                 if (kind == "Parcel" && !CustomerVehicleTypes().Contains("Parcel"))
@@ -1288,17 +1299,15 @@ public partial class Home
                 try { await RequestOffer(); }
                 catch { service = previousService; vehicle = previousVehicle; throw; }
             });
-            var stack = new VerticalStackLayout { Spacing = 1 };
-            stack.Add(button);
-            stack.Add(new BoxView { HeightRequest = 3, WidthRequest = 36, CornerRadius = 2, Color = on ? C("#22C55E") : Colors.Transparent, HorizontalOptions = LayoutOptions.Center });
             return stack;
         }
-        row.Add(Mode("Ride", L("Ride", "سواری")));
-        row.Add(Mode("Parcel", L("Parcel", "پارسل")), 1, 0);
+        row.Add(Mode("Ride", L("Ride", "سواری"), "vehicle_bike"));
+        row.Add(Mode("Parcel", L("Parcel", "پارسل"), "service_parcel"), 1, 0);
         var pay = new Button
         {
-            Text = PaymentLabel(chosenPayment) + "  ▾", TextTransform = TextTransform.None, CornerRadius = 18, HeightRequest = 36,
-            BackgroundColor = C("#F3F4F6"), TextColor = C("#4B5563"), Padding = new Thickness(12, 0), FontAttributes = FontAttributes.Bold
+            Text = "💵  " + PaymentLabel(chosenPayment) + "  ▾", TextTransform = TextTransform.None, CornerRadius = 18, HeightRequest = 40,
+            BackgroundColor = C("#ECFDF5"), TextColor = C("#15803D"), BorderColor = C("#86EFAC"), BorderWidth = 1.6,
+            Padding = new Thickness(12, 0), FontAttributes = FontAttributes.Bold
         };
         pay.Clicked += (_, _) => PaySheet();
         row.Add(pay, 3, 0);
@@ -1320,7 +1329,7 @@ public partial class Home
                 Text = service == "Parcel" && type == "Bike" ? L("Small", "چھوٹا") : service == "Parcel" && type == "Rickshaw" ? L("Large", "بڑا") : VehicleName(type),
                 FontSize = 12, TextColor = C("#374151"), HorizontalTextAlignment = TextAlignment.Center
             });
-            var price = new Label { Text = fare < 0 ? "—" : Rupees(fare), FontSize = 14, FontAttributes = selected ? FontAttributes.Bold : FontAttributes.None, TextColor = selected ? C("#111827") : C("#9CA3AF"), HorizontalTextAlignment = TextAlignment.Center };
+            var price = new Label { Text = fare < 0 ? "—" : "Rs. " + Rupees(fare), FontSize = 14, FontAttributes = FontAttributes.Bold, TextColor = selected ? C("#15803D") : C("#64748B"), HorizontalTextAlignment = TextAlignment.Center };
             prices[type] = price;
             stack.Add(price);
             stack.Add(new BoxView { HeightRequest = 3, WidthRequest = 28, CornerRadius = 2, Color = selected ? C("#22C55E") : Colors.Transparent, HorizontalOptions = LayoutOptions.Center });
@@ -1369,6 +1378,7 @@ public partial class Home
         long maximum = adjustable ? (long)quote.Num("maximumOfferPaisa") : original;
         if (adjustable) minimum = Math.Max(minimum, Math.Min(original, 50 * 100));
         long Current() => offeredFarePaisa ?? original;
+        int rupees = Math.Max(1, (int)Math.Round(step / 100.0));
         var amount = new Label
         {
             FontSize = 22, FontAttributes = FontAttributes.Bold, TextColor = Colors.White,
@@ -1382,18 +1392,18 @@ public partial class Home
         var center = new VerticalStackLayout { Spacing = 1, HorizontalOptions = LayoutOptions.Center, VerticalOptions = LayoutOptions.Center };
         center.Add(amount);
         center.Add(word);
-        var higher = StepButton("+5");
-        var lower = StepButton("-5");
+        var higher = StepButton("+" + rupees);
+        var lower = StepButton("−" + rupees);
         var inner = new Grid
         {
-            HeightRequest = 64, MinimumHeightRequest = 64,
-            ColumnDefinitions = { new ColumnDefinition(52), new ColumnDefinition(GridLength.Star), new ColumnDefinition(52) },
-            Padding = new Thickness(10, 0)
+            HeightRequest = 72, MinimumHeightRequest = 72,
+            ColumnDefinitions = { new ColumnDefinition(64), new ColumnDefinition(GridLength.Star), new ColumnDefinition(64) },
+            Padding = new Thickness(8, 0)
         };
         inner.Add(lower);
         inner.Add(center, 1, 0);
         inner.Add(higher, 2, 0);
-        var pill = new Grid { HeightRequest = 64, MinimumHeightRequest = 64 };
+        var pill = new Grid { HeightRequest = 72, MinimumHeightRequest = 72 };
         pill.Add(new BoxView { Color = C("#00A86B"), CornerRadius = 32, HorizontalOptions = LayoutOptions.Fill, VerticalOptions = LayoutOptions.Fill });
         pill.Add(inner);
         var hint = new Label
@@ -1405,7 +1415,7 @@ public partial class Home
                 : L("+5 faster pickup  •  -5 longer wait", "+5 جلدی پک اپ  •  −5 زیادہ انتظار")
         };
         var rows = new VerticalStackLayout { Spacing = 8, Padding = go == null ? new Thickness(14) : new Thickness(2, 0) };
-        if (go == null) rows.Add(pill);
+        rows.Add(pill);
         rows.Add(hint);
         if (go != null)
         {
@@ -1433,9 +1443,9 @@ public partial class Home
 
         Button StepButton(string glyph) => new()
         {
-            Text = glyph, TextColor = Colors.White, BackgroundColor = C("#007A4D"), FontSize = 15, FontAttributes = FontAttributes.Bold,
-            WidthRequest = 44, HeightRequest = 44, MinimumWidthRequest = 44, MinimumHeightRequest = 44,
-            MaximumWidthRequest = 44, MaximumHeightRequest = 44, CornerRadius = 22, Padding = 0,
+            Text = glyph, TextColor = Colors.White, BackgroundColor = C("#007A4D"), FontSize = 16, FontAttributes = FontAttributes.Bold,
+            WidthRequest = 56, HeightRequest = 56, MinimumWidthRequest = 56, MinimumHeightRequest = 56,
+            MaximumWidthRequest = 56, MaximumHeightRequest = 56, CornerRadius = 28, Padding = 0,
             VerticalOptions = LayoutOptions.Center, HorizontalOptions = LayoutOptions.Center
         };
         bool Allowed(long fare) => adjustable && step > 0 && fare >= minimum && fare <= maximum && (fare - original) % step == 0;

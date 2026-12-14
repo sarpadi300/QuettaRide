@@ -82,6 +82,27 @@ public partial class Home
     async Task OnLiveNotice(string id,string kind,string tripId)
     {
         if(!visible || !api.LoggedIn)return;
+        if (!Partner && tripId.Length > 0 && kind is "Completed" or "CashRecorded" or "WalletPayment" or "DirectPaymentRecorded")
+        {
+            if (id.Length > 0)
+            {
+                if (seenNotices.Contains(id)) return;
+                seenNotices.Enqueue(id);
+                if (seenNotices.Count > 180) seenNotices.Dequeue();
+            }
+            try
+            {
+                var ended = await api.Call("trips/" + tripId);
+                if (!visible || !api.LoggedIn) return;
+                if (ended.Str("state") == "Completed")
+                {
+                    detailFromHistory = false;
+                    ShowDetails(tripId, ended);
+                }
+            }
+            catch (Exception) { }
+            return;
+        }
         if(id.Length>0){
             if(seenNotices.Contains(id))return;
             seenNotices.Enqueue(id);if(seenNotices.Count>180)seenNotices.Dequeue();
