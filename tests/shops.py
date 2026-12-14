@@ -65,7 +65,8 @@ def check(folder):
         third = share()
         assert shared(second)[0]==404 and shared(third)[0]==200
         j.api(path, {"action":"start","pin":active["pin"]}, rider)
-        j.api(path, {"action":"complete","deliveryCode":active["parcel"]["deliveryCode"],"codCollectedPaisa":preview["goodsPaisa"]}, rider)
+        delivery_code = j.api(path, token=buyer)[1]["parcel"]["deliveryCode"]
+        j.api(path, {"action":"complete","deliveryCode":delivery_code,"codCollectedPaisa":preview["goodsPaisa"]}, rider)
         assert shared(third)[0]==404
         due = q["fare"]
         pay = "wallet/trips/" + trip["id"] + "/pay"

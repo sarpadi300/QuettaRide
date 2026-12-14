@@ -49,9 +49,11 @@ def check_batches(api, customer, stranger, riders, route, location, poll, parall
     assert rider_view["parcel"]["recipientPhone"] == "+923150000001" and not rider_view["parcel"]["deliveryCode"]
     api(trip,token=riders[1],ok=(404,))
     customer_view = api(trip,token=customer)[1]
+    assert not customer_view["parcel"]["deliveryCode"]
     api(trip,{"action":"arrive"},riders[0])
     api(trip,{"action":"start","pin":customer_view["pin"]},riders[0])
-    api(trip,{"action":"complete","deliveryCode":customer_view["parcel"]["deliveryCode"],"codCollectedPaisa":7500},riders[0])
+    delivery_code = api(trip,token=customer)[1]["parcel"]["deliveryCode"]
+    api(trip,{"action":"complete","deliveryCode":delivery_code,"codCollectedPaisa":7500},riders[0])
     api(trip,{"action":"cash","amount":quotes[0]["fare"],"operation":str(uuid.uuid4())},riders[0])
     assert api(trip,token=riders[0])[1]["parcel"]["recipientPhone"] is None
     booked2 = dispatch(1)
