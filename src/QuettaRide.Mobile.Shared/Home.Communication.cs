@@ -205,7 +205,12 @@ public partial class Home
             BackgroundColor = C("#1B8F4A"), Padding = new Thickness(8, 10, 12, 12), ColumnSpacing = 8,
             ColumnDefinitions = { new ColumnDefinition(GridLength.Auto), new ColumnDefinition(GridLength.Auto), new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto), new ColumnDefinition(GridLength.Auto) }
         };
-        var closeChat = new Button { Text = "✕", TextColor = Colors.White, BackgroundColor = C("#DC2626"), CornerRadius = 16, WidthRequest = 34, HeightRequest = 34, Padding = 0, FontSize = 16 };
+        var closeChat = new Button
+        {
+            Text = "✕", TextColor = Colors.White, BackgroundColor = C("#DC2626"), BorderColor = Colors.White, BorderWidth = 2,
+            CornerRadius = 22, WidthRequest = 44, HeightRequest = 44, Padding = 0, FontSize = 22, FontAttributes = FontAttributes.Bold
+        };
+        SemanticProperties.SetDescription(closeChat, L("Close chat", "چیٹ بند کریں"));
         closeChat.Clicked += (_, _) => _ = Run(() => Details(id));
         var avatar = new Border
         {

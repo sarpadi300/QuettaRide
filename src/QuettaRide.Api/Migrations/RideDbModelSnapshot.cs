@@ -1139,6 +1139,11 @@ namespace QuettaRide.Migrations
                         .HasColumnType("text")
                         .HasDefaultValue("10,20");
 
+                    b.Property<int>("ParcelCapRupees")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(10000);
+
                     b.Property<bool>("PushEnabled")
                         .HasColumnType("boolean");
 

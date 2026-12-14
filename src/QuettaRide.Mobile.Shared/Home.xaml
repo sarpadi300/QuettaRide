@@ -68,6 +68,7 @@
             </Grid>
         </Border>
         <Button x:Name="RideAlert" Grid.Row="1" VerticalOptions="Start" Margin="12,6" CornerRadius="14" BackgroundColor="#173056" TextColor="White" MinimumHeightRequest="48" TextTransform="None" LineBreakMode="WordWrap" Clicked="OpenAlert" IsVisible="False"/>
+        <Grid x:Name="OfferDeck" Grid.Row="1" VerticalOptions="Start" Margin="10,8,10,0" InputTransparent="True" CascadeInputTransparent="False" IsVisible="False"/>
         <Grid x:Name="Drawer" Grid.RowSpan="4" IsVisible="False" BackgroundColor="#990A162B">
             <BoxView BackgroundColor="Transparent"><BoxView.GestureRecognizers><TapGestureRecognizer Tapped="CloseMenu"/></BoxView.GestureRecognizers></BoxView>
             <ScrollView HorizontalOptions="Start" WidthRequest="272" BackgroundColor="{AppThemeBinding Light=#ffffff, Dark=#19212d}">

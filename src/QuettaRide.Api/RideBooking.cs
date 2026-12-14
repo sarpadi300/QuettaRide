@@ -75,7 +75,7 @@ public sealed partial class Rides
         if(t.State!="Searching" || t.Deadline<=Now)throw new RuleError("The search has ended. Refresh your ride.");
         var q=(await db.Set<Quote>().FindAsync(t.QuoteId))!;
         var basis=FareBasis.Read(q);
-        if(q.ServiceType!="Ride" || basis==null)throw new RuleError("Fare adjustment is unavailable.");
+        if(!NegotiableFare(q.ServiceType) || basis==null)throw new RuleError("Fare adjustment is unavailable.");
         var a=await db.Set<TripArrangement>().FindAsync(id);
         if((a?.Version??0)!=change.Version)throw new RuleError("The offer has changed. Refresh your ride.",409);
         if(change.Fare<=0 || change.Fare<basis.MinimumOfferPaisa || change.Fare>FareBasis.MaximumCash || change.Fare % FareBasis.OfferStep != 0)

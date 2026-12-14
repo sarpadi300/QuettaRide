@@ -115,6 +115,8 @@ public static class MobileEndpoints
             var praise=raw.GroupBy(x=>x.CustomerId).ToDictionary(g=>g.Key,g=>(stars:g.Average(x=>(double)x.Stars),n:g.Count()));
             var zones=await MapZones.Active(db);
             var position=await db.Set<Position>().AsNoTracking().SingleOrDefaultAsync(p=>p.RiderId==u.Id());
+            var tripIds=rows.Select(x=>x.TripId).Distinct().ToArray();
+            var parcels=await db.Set<Parcel>().Where(p=>tripIds.Contains(p.TripId)).Select(p=>new{p.TripId,p.Description,p.CodPaisa}).ToListAsync();
             foreach(var row in rows){
                 if(row.Expires<=listedAt)continue;
                 var q=row.quote;
@@ -122,7 +124,8 @@ public static class MobileEndpoints
                 var route=position==null?null:await approach.For(u.Id(),q);
                 double stars=0; int reviews=0;
                 if(praise.TryGetValue(row.customerId,out var score)){stars=Math.Round(score.stars,1);reviews=score.n;}
-                result.Add(new{row.Id,row.TripId,row.State,row.CounterFare,counterSteps=steps,row.customerName,customerStars=stars,customerReviews=reviews,row.CustomerChooses,row.Expires,row.PickupKm,serverTime=listedAt,approach=route,q.ServiceType,q.VehicleType,q.RentalHours,q.HourlyRatePaisa,q.Pickup,q.Destination,q.Fare,q.Commission,q.Metres,q.Seconds,q.Provider});
+                var goods=parcels.FirstOrDefault(p=>p.TripId==row.TripId);
+                result.Add(new{row.Id,row.TripId,row.State,row.CounterFare,counterSteps=steps,row.customerName,customerStars=stars,customerReviews=reviews,row.CustomerChooses,row.Expires,row.PickupKm,serverTime=listedAt,approach=route,q.ServiceType,q.VehicleType,q.RentalHours,q.HourlyRatePaisa,q.Pickup,q.Destination,q.Fare,q.Commission,q.Metres,q.Seconds,q.Provider,parcelItem=goods?.Description??"",parcelValuePaisa=goods?.CodPaisa??0L});
             }
             return result;
         });

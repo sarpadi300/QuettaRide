@@ -113,7 +113,7 @@ public static class ParcelFlow
             recipientPhone = showContact ? parcel.RecipientPhone : null,
             description = showContact ? parcel.Description : null,
             parcel.CodPaisa, parcel.CollectedPaisa, parcel.DeliveredAt,
-            deliveryCode = sender && Rules.Active(trip.State) && parcel.CodeCipher != null
+            deliveryCode = sender && trip.State == "InProgress" && parcel.DeliveredAt == null && parcel.CodeCipher != null
                 ? codes.Unprotect(parcel.CodeCipher) : null
         };
     }

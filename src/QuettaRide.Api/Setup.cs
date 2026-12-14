@@ -77,6 +77,8 @@ public static class Setup
             await db.Database.ExecuteSqlRawAsync("ALTER TABLE \"Offer\" ADD COLUMN \"CounterFare\" INTEGER NULL;");
         if(await db.Database.SqlQueryRaw<int>("SELECT count(*) AS Value FROM pragma_table_info('OperationsPreferences') WHERE name='CounterSteps'").SingleAsync()==0)
             await db.Database.ExecuteSqlRawAsync("ALTER TABLE \"OperationsPreferences\" ADD COLUMN \"CounterSteps\" TEXT NOT NULL DEFAULT '10,20';");
+        if(await db.Database.SqlQueryRaw<int>("SELECT count(*) AS Value FROM pragma_table_info('OperationsPreferences') WHERE name='ParcelCapRupees'").SingleAsync()==0)
+            await db.Database.ExecuteSqlRawAsync("ALTER TABLE \"OperationsPreferences\" ADD COLUMN \"ParcelCapRupees\" INTEGER NOT NULL DEFAULT 10000;");
         await transaction.CommitAsync();
     }
     public static async Task Seed(RideDb db,bool demo)

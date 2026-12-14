@@ -102,6 +102,13 @@ public partial class Home
         }
         card.Add(Stop(offer.Str("pickup"), "#22C55E"));
         card.Add(Stop(offer.Str("destination"), "#EF4444"));
+        if (offer.Str("parcelItem").Length > 0 || offer.Num("parcelValuePaisa") > 0)
+        {
+            string worth = offer.Num("parcelValuePaisa") > 0
+                ? " · " + L("Est. value PKR ", "تخمینی قیمت PKR ") + Rupees((long)offer.Num("parcelValuePaisa"))
+                : "";
+            card.Add(new Label { Text = "📦  " + offer.Str("parcelItem") + worth, TextColor = C("#FDE68A"), FontSize = 13, FontAttributes = FontAttributes.Bold });
+        }
         long fare = (long)offer.Num("fare");
         if (offer.Str("state") == "Countered")
         {
@@ -141,7 +148,7 @@ public partial class Home
                 HeightRequest = 28, Padding = new Thickness(8, 0), TextTransform = TextTransform.None, FontSize = 11
             };
             HorizontalStackLayout? row = null;
-            if (steps.Length > 0 && (offer.Str("serviceType").Length == 0 || offer.Str("serviceType") == "Ride"))
+            if (steps.Length > 0 && offer.Str("serviceType") is not ("Rental" or "Shop"))
             {
                 row = new HorizontalStackLayout { Spacing = 4, HorizontalOptions = LayoutOptions.Start };
                 foreach (var step in steps)
@@ -423,7 +430,7 @@ public partial class Home
         if (ride.Str("note").Length > 0)
             Card(Stat(L("Pickup note", "روانگی کی ہدایت"), ride.Str("note")));
 
-        if (!Partner && state is "Assigned" or "Arrived")
+        if (!Partner && state is "Assigned" or "Arrived" && quote.Str("serviceType") is not ("Parcel" or "Shop"))
         {
             if (ride.Str("pin").Length > 0)
                 Card(Stat(L("Trip start PIN", "سفر کا پن"), ride.Str("pin")),
@@ -563,7 +570,7 @@ public partial class Home
             top.Add(new Label { Text = head, TextColor = C("#4ADE80"), FontAttributes = FontAttributes.Bold, FontSize = 13, VerticalOptions = LayoutOptions.Center });
             top.Add(new Border
             {
-                Content = new Label { Text = VehicleName(quote.Str("vehicleType")) + " · " + L("Ride", "سواری"), TextColor = C("#E2E8F0"), FontSize = 11, FontAttributes = FontAttributes.Bold },
+                Content = new Label { Text = VehicleName(quote.Str("vehicleType")) + " · " + (quote.Str("serviceType") == "Parcel" ? L("Parcel", "پارسل") : L("Ride", "سواری")), TextColor = C("#E2E8F0"), FontSize = 11, FontAttributes = FontAttributes.Bold },
                 BackgroundColor = C("#1E293B"), Stroke = C("#334155"), StrokeThickness = 1, Padding = new Thickness(8, 4),
                 VerticalOptions = LayoutOptions.Center, StrokeShape = new RoundRectangle { CornerRadius = 12 }
             }, 1, 0);
@@ -622,7 +629,9 @@ public partial class Home
         if (ride["parcel"] is JsonNode parcel) ParcelDetails(ride, parcel);
         if (state == "Assigned")
             Body.Add(RideTap("✓  " + L("Arrived at Pickup", "پک اپ پر پہنچ گئے"), "#16A34A", "#FFFFFF", () => UpdateTrip(id, "arrive")));
-        if (state == "Arrived")
+        if (state == "Arrived" && quote.Str("serviceType") is "Parcel" or "Shop")
+            Body.Add(RideTap("✓  " + L("Parcel picked up", "پارسل اٹھا لیا"), "#16A34A", "#FFFFFF", () => UpdateTrip(id, "start")));
+        else if (state == "Arrived")
             PinStart(id);
         if (state == "InProgress" && ride["parcel"] is JsonNode delivery)
             DeliveryControls(id, delivery);

@@ -29,10 +29,17 @@ public partial class Home
             phone.MaxLength = 16;
             phone.TextColor = C("#0F172A");
             phone.TextChanged += (_, e) => parcelPhone = e.NewTextValue ?? "";
-            var description = QuoteInput(L("What are you sending? Optional", "کیا بھیج رہے ہیں؟ اختیاری"), parcelDescription, card);
+            var description = QuoteInput(L("What are you sending? Books, clothes…", "کیا بھیج رہے ہیں؟ کتاب، کپڑے…"), parcelDescription, card);
             description.MaxLength = 80;
             description.TextColor = C("#0F172A");
             description.TextChanged += (_, e) => parcelDescription = e.NewTextValue ?? "";
+            int cap = (int)info.Num("parcelCapRupees");
+            if (cap <= 0) cap = 10000;
+            var value = QuoteInput(L("Goods value PKR, up to " + cap, "سامان کی قیمت، زیادہ سے زیادہ " + cap), parcelCod == "0" ? "" : parcelCod, card);
+            value.Keyboard = Keyboard.Numeric;
+            value.MaxLength = 7;
+            value.TextColor = C("#0F172A");
+            value.TextChanged += (_, e) => parcelCod = string.IsNullOrWhiteSpace(e.NewTextValue) ? "0" : e.NewTextValue;
             Add(new Border
             {
                 Content = card, BackgroundColor = C("#F8FAFC"), Stroke = C("#86EFAC"), StrokeThickness = 1.2,
@@ -84,8 +91,10 @@ public partial class Home
         if (phone == null)
             throw new InvalidOperationException(L("Enter the recipient mobile, for example 03001234567.", "وصول کنندہ کا موبائل درج کریں، مثلاً 03001234567۔"));
         var amount = GoodsPaisa(string.IsNullOrWhiteSpace(parcelCod) ? "0" : parcelCod);
-        if (amount == null) throw new InvalidOperationException(L("Enter a goods amount from PKR 0 to 100,000 with up to two decimal places.",
-            "سامان کی رقم صفر سے ایک لاکھ روپے تک درج کریں۔"));
+        int cap = (int)info.Num("parcelCapRupees");
+        if (cap <= 0) cap = 10000;
+        if (amount == null || amount.Value > cap * 100L) throw new InvalidOperationException(L("Parcel value must be from PKR 0 to " + cap + ". The office sets this limit.",
+            "پارسل کی قیمت صفر سے " + cap + " روپے تک ہونی چاہیے۔ یہ حد دفتر مقرر کرتا ہے۔"));
         var what = parcelDescription.Trim();
         if (what.Length == 0) what = "Parcel";
         if (what.Length > 80) what = what[..80];
@@ -102,8 +111,10 @@ public partial class Home
     void ParcelDetails(JsonNode ride, JsonNode parcel)
     {
         Section(L("Parcel delivery", "پارسل ڈیلیوری"));
+        if (parcel.Str("description").Length > 0)
+            Card(Stat(L("Item the customer named", "گاہک نے جو چیز لکھی"), parcel.Str("description")));
         if (parcel.Str("recipientName").Length > 0)
-            Card(Stat(L("Recipient", "وصول کنندہ"), parcel.Str("recipientName")), Caption(parcel.Str("description")));
+            Card(Stat(L("Recipient", "وصول کنندہ"), parcel.Str("recipientName")));
         if (Partner && parcel.Str("recipientPhone").Length > 0)
             Link(L("Call recipient", "وصول کنندہ کو کال کریں"), parcel.Str("recipientPhone"), () => Dial(parcel.Str("recipientPhone")));
         if (parcel["collectedPaisa"] != null)
@@ -111,11 +122,15 @@ public partial class Home
                 Caption(TripDate(parcel.Str("deliveredAt"))));
         else
             Card(Stat(L("Goods cash on delivery", "سامان کی وصولی پر نقد رقم"), parcel.Money("codPaisa")));
-        if (!Partner && parcel.Str("deliveryCode").Length > 0)
+        if (!Partner && ride.Str("state") == "InProgress")
         {
-            Card(Stat(L("Recipient delivery code", "ڈیلیوری کا کوڈ"), parcel.Str("deliveryCode")),
-                Caption(L("Send this to the recipient. They give it to the rider when receiving the goods.",
-                    "یہ کوڈ وصول کنندہ کو بھیجیں۔ وہ سامان وصول کرتے وقت رائیڈر کو دے گا۔")));
+            if (parcel.Str("deliveryCode").Length > 0)
+                Card(Stat(L("Delivery code — give this at the end", "ڈیلیوری کوڈ — آخر میں دیں"), parcel.Str("deliveryCode")),
+                    Caption(L("This code stays until the rider enters it. It is the customer's confirmation that the parcel was received.",
+                        "یہ کوڈ آخر تک رہے گا۔ رائیڈر اسے درج کرے تو پارسل وصولی کی تصدیق ہو جاتی ہے۔")));
+            else
+                Card(Caption(L("The delivery code is not on screen. Issue a new one. The rider enters it to finish.",
+                    "ڈیلیوری کوڈ نظر نہیں آ رہا۔ نیا کوڈ جاری کریں۔ رائیڈر اسے آخر میں درج کرے گا۔")));
             Button(L("Issue new delivery code", "نیا ڈیلیوری کوڈ جاری کریں"), () => UpdateTrip(ride.Str("id"), "reset-delivery-code"), secondary: true);
         }
     }
@@ -123,7 +138,7 @@ public partial class Home
     void DeliveryControls(string id, JsonNode parcel)
     {
         if (deliveryTrip != id) { deliveryTrip = id; deliveryCode = goodsReceived = ""; }
-        var code = Field(L("Code from recipient", "وصول کنندہ کا کوڈ"), deliveryCode, Keyboard.Numeric);
+        var code = Field(L("Delivery code from the customer", "گاہک کا ڈیلیوری کوڈ"), deliveryCode, Keyboard.Numeric);
         code.MaxLength = 6;
         code.FlowDirection = FlowDirection.LeftToRight;
         code.TextChanged += (_, e) => deliveryCode = e.NewTextValue ?? "";
@@ -132,7 +147,7 @@ public partial class Home
             var goods = Field(L("Goods cash received (PKR)", "سامان کی وصول شدہ رقم (روپے)"), goodsReceived, Keyboard.Numeric);
             goods.TextChanged += (_, e) => goodsReceived = e.NewTextValue ?? "";
         }
-        Button(L("Confirm delivery", "ڈیلیوری کی تصدیق کریں"), async () =>
+        Button(L("Code matches — parcel delivered", "کوڈ درست — پارسل پہنچ گیا"), async () =>
         {
             var amount = parcel.Num("codPaisa") == 0 ? 0L : GoodsPaisa(goodsReceived);
             if (amount == null || amount.Value != (long)parcel.Num("codPaisa"))

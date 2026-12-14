@@ -95,6 +95,7 @@ public partial class Home
             Dispatcher.Dispatch(() => _ = PageScroll.ScrollToAsync(0, 0, false));
         }
         if (view == "loading") OpeningRide(title);
+        PaintOfferDeck();
     }
 
     static void StyleTab(Button tab, bool selected)

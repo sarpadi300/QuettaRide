@@ -39,7 +39,13 @@ public sealed class DispatchWorker(IServiceScopeFactory scopes,IHubContext<RideH
                 var pushEnabled=notices.Count>0&&(await db.Set<OperationsPreferences>().FindAsync([1],stop))?.PushEnabled!=false;
                 foreach(var n in notices){
                     try{await hub.Clients.User(n.AccountId.ToString()).SendAsync("refresh",new{eventId=n.Id,kind=n.Kind,tripId=n.TripId},stop);
-                        if(pushEnabled&&n.Kind!="Location")foreach(var device in await db.Set<Device>().Where(x=>x.AccountId==n.AccountId).ToListAsync(stop))await push.Send(device.Token,n,stop);
+                        bool parcel=false;
+                        if(n.TripId is Guid tripId)
+                        {
+                            var service=await (from t in db.Set<Trip>() join q in db.Set<Quote>() on t.QuoteId equals q.Id where t.Id==tripId select q.ServiceType).FirstOrDefaultAsync(stop);
+                            parcel=service is "Parcel" or "Shop";
+                        }
+                        if(pushEnabled&&n.Kind!="Location")foreach(var device in await db.Set<Device>().Where(x=>x.AccountId==n.AccountId).ToListAsync(stop))await push.Send(device.Token,n,parcel,stop);
                         n.Delivered=true;
                     }catch(HttpRequestException){n.Attempts++;n.Due=DateTime.UtcNow.AddSeconds(Math.Min(900,Math.Pow(2,Math.Min(n.Attempts,10))));}
                 }
@@ -54,7 +60,7 @@ public sealed class Push(IHttpClientFactory http,IConfiguration cfg)
 {
     string? access;DateTime until;
     static string B64(byte[] bytes)=>Convert.ToBase64String(bytes).TrimEnd('=').Replace('+','-').Replace('/','_');
-    public async Task Send(string device,Notice notice,CancellationToken ct)
+    public async Task Send(string device,Notice notice,bool parcel,CancellationToken ct)
     {
         if(cfg.GetValue<bool>("Development:Simulation"))return;
         var file=cfg["Push:ServiceAccountFile"];if(string.IsNullOrWhiteSpace(file)||!File.Exists(file))throw new HttpRequestException("Push configuration required.");
@@ -69,9 +75,26 @@ public sealed class Push(IHttpClientFactory http,IConfiguration cfg)
             using var token=await client.PostAsync("https://oauth2.googleapis.com/token",new FormUrlEncodedContent(new Dictionary<string,string>{{"grant_type","urn:ietf:params:oauth:grant-type:jwt-bearer"},{"assertion",jwt}}),ct);
             token.EnsureSuccessStatusCode();var result=await token.Content.ReadFromJsonAsync<JsonElement>(ct);access=result.GetProperty("access_token").GetString();until=DateTime.UtcNow.AddMinutes(50);
         }
+        string body=notice.Kind switch
+        {
+            "Offer"=>parcel?"New parcel request. Open to accept or bid.":"New ride request. Open to accept or bid.",
+            "FareChanged"=>parcel?"The customer changed the parcel fare.":"The customer changed the fare offer.",
+            "Searching"=>parcel?"Parcel booked. Finding a rider.":"Ride booked. Finding a rider.",
+            "Assigned"=>parcel?"Rider is coming to collect the parcel.":"Your rider is coming.",
+            "Arrived"=>parcel?"Rider has arrived for the parcel.":"Your rider has arrived.",
+            "InProgress"=>parcel?"Parcel picked up and on the way.":"The ride has started.",
+            "Completed" or "CashRecorded" or "WalletPayment" or "DirectPaymentRecorded"=>parcel?"Parcel delivered. Open the app to confirm.":"The ride has ended. Please rate the trip.",
+            "DeliveryCodeReset"=>"A new parcel delivery code is ready.",
+            "CounterReceived"=>parcel?"A parcel fare offer is waiting.":"A counter offer is waiting.",
+            "CounterDeclined"=>"The counter offer was declined.",
+            "OfferDeclined" or "ProposalWithdrawn"=>"A rider declined the offer.",
+            "ProposalReceived"=>"A rider accepted your offer.",
+            "RideMessage"=>"New message in your trip chat.",
+            _=>parcel?"Open the app for a parcel update.":"Open the app for a ride update."
+        };
         using var msg=new HttpRequestMessage(HttpMethod.Post,"https://fcm.googleapis.com/v1/projects/"+svc.GetProperty("project_id").GetString()+"/messages:send");
         msg.Headers.Authorization=new AuthenticationHeaderValue("Bearer",access);
-        msg.Content=JsonContent.Create(new{message=new{token=device,notification=new{title="Quetta Ride",body=notice.Kind switch {"Offer"=>"New ride request. Open to see the pickup and destination.","FareChanged"=>"The customer changed the fare offer.","Assigned"=>"Your ride is on the way.","Arrived"=>"The rider has reached the pickup.","InProgress"=>"The ride has started.","Completed" or "CashRecorded" or "WalletPayment"=>"The ride has ended.","CounterReceived"=>"A counter offer is waiting.","CounterDeclined"=>"The counter offer was declined.","OfferDeclined" or "ProposalWithdrawn"=>"A rider declined the offer.","ProposalReceived"=>"A rider accepted your offer.","RideMessage"=>"New message in your ride chat.","Searching"=>"Your ride is booked. Finding a rider.",_=>"Open the app for a ride update."}},data=new{eventId=notice.Id.ToString(),kind=notice.Kind}}});
+        msg.Content=JsonContent.Create(new{message=new{token=device,notification=new{title=parcel?"Quetta Ride parcel":"Quetta Ride",body},data=new{eventId=notice.Id.ToString(),kind=notice.Kind,parcel=parcel?"1":"0"}}});
         using var response=await client.SendAsync(msg,ct);response.EnsureSuccessStatusCode();
     }
 }

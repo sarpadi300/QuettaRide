@@ -11,6 +11,7 @@ public sealed class OperationsPreferences
     public string SupportHours { get; set; } = "";
     public bool PushEnabled { get; set; } = true;
     public string CounterSteps { get; set; } = "10,20";
+    public int ParcelCapRupees { get; set; } = 10000;
 }
 public sealed class Account : Row
 {
@@ -259,6 +260,7 @@ public sealed class RideDb(DbContextOptions<RideDb> options) : IdentityDbContext
         Wallet.Configure(m);
         m.Entity<OperationsPreferences>().ToTable("OperationsPreferences").HasKey(x=>x.Id);
         m.Entity<OperationsPreferences>().Property(x=>x.CounterSteps).HasDefaultValue("10,20");
+        m.Entity<OperationsPreferences>().Property(x=>x.ParcelCapRupees).HasDefaultValue(10000);
         m.Entity<Account>().ToTable("Account");
         m.Entity<Rider>().ToTable("Rider");
         m.Entity<Rider>().Property(x=>x.VehicleType).HasDefaultValue("Bike");

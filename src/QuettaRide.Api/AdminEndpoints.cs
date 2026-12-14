@@ -76,6 +76,8 @@ public static partial class AdminEndpoints
                 if(steps.Length==0)throw new RuleError("Enter counter steps such as 10,20.",400);
                 row.CounterSteps=string.Join(",",steps);
             }
+            if(int.TryParse(f["parcelcap"].ToString(),out var parcelCap) && parcelCap is >=1000 and <=100000)
+                row.ParcelCapRupees=parcelCap;
             Audit(db,ctx.User,"Updated contact and alerts","Operations","Saved");
             return Results.Redirect("/admin/operations");
         });

@@ -52,7 +52,17 @@ public sealed class LocalMaps : IRoutes,IAddresses
         new("Killi Ismail",30.1688,67.0246),new("Nawa Killi",30.2412,67.0084),new("Hazara Town",30.1526,66.9724),
         new("Samungli Road",30.2302,66.9622),new("Airport Road",30.2388,66.9486),new("Jinnah Town",30.2184,67.0366),
         new("City Housing Quetta",30.2468,66.9842),new("Model Town Quetta",30.2096,67.0088),new("Prince Road",30.2008,67.0066),
-        new("Mission Road",30.1964,67.0042),new("Fatima Jinnah Road",30.1886,66.9964),new("Quetta Club",30.2048,67.0248)
+        new("Mission Road",30.1964,67.0042),new("Fatima Jinnah Road",30.1886,66.9964),new("Quetta Club",30.2048,67.0248),
+        new("Board Office",30.21366,66.99470),new("Sabzal Road",30.21751,66.97249),new("Ayub Stadium",30.2078,66.9984),
+        new("Imdad Chowk",30.1978,67.0146),new("Sariab Chowk",30.1792,66.9964),new("Balochistan High Court",30.1982,67.0034),
+        new("Civil Secretariat",30.2014,67.0048),new("Governor House Quetta",30.2042,67.0118),new("GPO Quetta",30.1956,67.0092),
+        new("Serena Hotel Quetta",30.2054,67.0262),new("Millennium Mall",30.2116,67.0184),new("Saleem Complex",30.1972,67.0138),
+        new("Patel Road",30.1994,67.0082),new("Adalat Road",30.1962,67.0114),new("CMH Quetta",30.2088,67.0316),
+        new("Pashtoonabad",30.1612,67.0188),new("Marriabad",30.1744,67.0286),new("Alamdar Road",30.1684,67.0212),
+        new("Kuchlak",30.3832,66.9524),new("Baleli",30.2288,66.9912),new("New Bus Adda",30.1876,67.0174),
+        new("Qadri Chowk",30.1906,67.0088),new("Kirani Road",30.1758,66.9844),new("Toghi Road",30.1834,67.0044),
+        new("Quarry Road",30.1896,66.9892),new("Baloch Street Phase 1",30.2212,66.9788),new("Baloch Street Phase 2",30.2186,66.9742),
+        new("Sitara Market",30.2024,67.0168),new("Don Bosco School",30.2046,67.0196),new("Jamia Ashrafia",30.2092,67.0224)
     ];
     static readonly Dictionary<string,string> Aliases = new()
     {
@@ -70,7 +80,13 @@ public sealed class LocalMaps : IRoutes,IAddresses
         ["Cantt Quetta"] = "cantonment کینٹ",
         ["Jinnah Town"] = "jinah town جناح ٹاؤن",
         ["City Housing Quetta"] = "city housing exchange road",
-        ["Hazara Town"] = "hazara ہزارہ"
+        ["Hazara Town"] = "hazara ہزارہ",
+        ["Board Office"] = "bise bbise board بورڈ آفس examination samungli",
+        ["Sabzal Road"] = "sabzal سبزہ",
+        ["GPO Quetta"] = "post office gpo",
+        ["Serena Hotel Quetta"] = "serena hotel سیرینہ",
+        ["Sariab Chowk"] = "saryab chowk",
+        ["New Bus Adda"] = "bus terminal اڈا"
     };
     public static List<Place> Match(string query)
     {

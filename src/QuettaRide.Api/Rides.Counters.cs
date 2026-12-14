@@ -26,8 +26,8 @@ public sealed partial class Rides
         if (offer.State != "Pending" || offer.CounterFare != null)
             throw new RuleError("You can counter this ride only once.");
         var quote = (await db.Set<Quote>().FindAsync(trip.QuoteId))!;
-        if (quote.ServiceType != "Ride" || FareBasis.Read(quote) == null)
-            throw new RuleError("Counter offers are only for rides.");
+        if (!NegotiableFare(quote.ServiceType) || FareBasis.Read(quote) == null)
+            throw new RuleError("Counter offers are only for rides and parcels.");
         if (!(await Eligible(quote)).Any(x => x.Id == rider))
             throw new RuleError("Rider is no longer eligible.");
         var allowed = (await CounterRupees()).Select(step => quote.Fare + step * 100L).ToHashSet();
@@ -44,7 +44,7 @@ public sealed partial class Rides
     {
         if (fare == quote.Fare) return;
         var basis = FareBasis.Read(quote);
-        if (quote.ServiceType != "Ride" || basis == null)
+        if (!NegotiableFare(quote.ServiceType) || basis == null)
             throw new RuleError("Fare adjustment is unavailable.");
         if (fare <= 0 || fare > FareBasis.MaximumCash)
             throw new RuleError("That fare is above the booking limit.", 400);
