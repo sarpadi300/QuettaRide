@@ -113,7 +113,10 @@ public partial class Home : ContentPage
             {
                 if (!api.LoggedIn) Login();
                 refreshError = true;
-                Feedback(L("Could not refresh. ", "تازہ معلومات حاصل نہیں ہوئیں۔ ") + ex.Message, true);
+                string detail = ex.Message;
+                if (detail.Contains("Timeout", StringComparison.OrdinalIgnoreCase) || detail.Contains("cancel", StringComparison.OrdinalIgnoreCase))
+                    detail = L("The connection was slow. This trip is still open.", "کنکشن سست تھا۔ یہ سفر ابھی کھلا ہے۔");
+                Feedback(L("Could not refresh. ", "تازہ معلومات حاصل نہیں ہوئیں۔ ") + detail, true);
             }
         }
         finally { updates.Release(); }

@@ -345,6 +345,40 @@ public sealed partial class Rides(RideDb db,IRoutes routes,IConfiguration cfg,ID
         Event(trip,trip.State,trip.CustomerChooses?"Customer selected rider":"Offer accepted",actor);
         return trip;
     }
+    public async Task StaffClose(Guid tripId, string reason, bool finish)
+    {
+        var t = await db.Set<Trip>().FindAsync(tripId) ?? throw new RuleError("Trip unavailable.", 404);
+        if (!finish && t.State == "Cancelled") return;
+        if (finish && t.State == "Completed") return;
+        if (t.State is not ("Searching" or "Assigned" or "Arrived" or "InProgress"))
+            throw new RuleError("This trip is already closed.");
+        reason = Rules.Required(reason, 200);
+        if (finish)
+        {
+            if (t.State != "InProgress") throw new RuleError("Only a trip that has started can be marked finished. Cancel it instead.");
+            if (await db.Set<TripPaymentTerms>().FindAsync(t.Id) != null)
+                throw new RuleError("This ride uses direct payment. Cancel it instead.");
+            var delivery = await db.Set<Parcel>().FindAsync(t.Id);
+            if (delivery != null && delivery.DeliveredAt == null)
+            {
+                delivery.DeliveredAt = DateTime.UtcNow;
+                delivery.CollectedPaisa = delivery.CodPaisa;
+                delivery.CodeCipher = null;
+            }
+            t.State = "Completed";
+            t.Completed = Now;
+            t.PinCipher = null;
+            await Commerce.Earn(db, t);
+            await CompanyBilling.Charge(db, t);
+            Event(t, t.State, "Office marked the trip finished without a delivery code. " + reason, null);
+            return;
+        }
+        t.State = "Cancelled";
+        t.PinCipher = null;
+        await db.Set<Offer>().Where(x => x.TripId == t.Id && (x.State == "Pending" || x.State == "Proposed" || x.State == "Countered"))
+            .ExecuteUpdateAsync(u => u.SetProperty(x => x.State, "Cancelled"));
+        Event(t, t.State, "Office cancelled the stuck trip. " + reason, null);
+    }
     public void ResetPin(Trip t)
     {
         t.PinCipher=pins.Protect(RandomNumberGenerator.GetInt32(10000).ToString("D4"));t.PinExpiry=t.PickupDeadline;t.PinAttempts=0;t.LastPinAttempt=null;

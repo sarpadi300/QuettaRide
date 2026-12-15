@@ -17,7 +17,7 @@ public sealed class RideClient
     public const string DefaultAddress="https://ride.sarpadi.com";
 #endif
     public static readonly RideClient Shared=new();
-    readonly HttpClient http=new(){Timeout=TimeSpan.FromSeconds(16)};
+    readonly HttpClient http=new(){Timeout=TimeSpan.FromSeconds(30)};
     readonly SemaphoreSlim rotate=new(1);
 #if QR_TESTING
     public static bool TestingBuild => true;

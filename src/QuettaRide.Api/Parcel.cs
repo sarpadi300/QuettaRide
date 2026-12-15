@@ -113,9 +113,15 @@ public static class ParcelFlow
             recipientPhone = showContact ? parcel.RecipientPhone : null,
             description = showContact ? parcel.Description : null,
             parcel.CodPaisa, parcel.CollectedPaisa, parcel.DeliveredAt,
-            deliveryCode = sender && trip.State == "InProgress" && parcel.DeliveredAt == null && parcel.CodeCipher != null
-                ? codes.Unprotect(parcel.CodeCipher) : null
+            deliveryCode = ReadCode(sender, trip, parcel, codes)
         };
+    }
+
+    static string? ReadCode(bool sender, Trip trip, Parcel parcel, IDataProtector codes)
+    {
+        if (!sender || trip.State != "InProgress" || parcel.DeliveredAt != null || parcel.CodeCipher == null) return null;
+        try { return codes.Unprotect(parcel.CodeCipher); }
+        catch (CryptographicException) { return null; }
     }
 
     public static IQueryable<Parcel> Collections(RideDb db, Guid rider) =>

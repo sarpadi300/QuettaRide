@@ -2177,6 +2177,34 @@ public partial class Home
         });
         person.Add(facts, 1, 0);
         sheet.Add(person);
+        if (ride["parcel"] is JsonNode liveParcel && state == "InProgress")
+        {
+            string code = liveParcel.Str("deliveryCode");
+            var codeCard = new VerticalStackLayout { Spacing = 8 };
+            codeCard.Add(new Label { Text = L("Delivery code — tell your rider", "ڈیلیوری کوڈ — رائیڈر کو بتائیں"), FontSize = 13, FontAttributes = FontAttributes.Bold, TextColor = C("#166534") });
+            codeCard.Add(new Label
+            {
+                Text = code.Length == 6 ? string.Join(" ", code.ToCharArray()) : L("No code yet", "ابھی کوڈ نہیں"),
+                FontSize = 32, FontAttributes = FontAttributes.Bold, TextColor = C("#111827"), HorizontalTextAlignment = TextAlignment.Center
+            });
+            codeCard.Add(new Label
+            {
+                Text = L("The rider types these 6 digits to finish the parcel. If they cannot, issue a new code.", "رائیڈر یہ 6 ہندسے لکھ کر پارسل ختم کرے گا۔ نہ ہو سکے تو نیا کوڈ جاری کریں۔"),
+                FontSize = 12, TextColor = C("#4B5563")
+            });
+            var renew = new Button
+            {
+                Text = L("New code", "نیا کوڈ"), BackgroundColor = C("#16A34A"), TextColor = Colors.White,
+                CornerRadius = 12, FontAttributes = FontAttributes.Bold, HeightRequest = 46
+            };
+            renew.Clicked += (_, _) => _ = Run(() => UpdateTrip(id, "reset-delivery-code"));
+            codeCard.Add(renew);
+            sheet.Add(new Border
+            {
+                Content = codeCard, BackgroundColor = C("#F0FDF4"), Stroke = C("#16A34A"), StrokeThickness = 1.5,
+                Padding = new Thickness(12, 10), StrokeShape = new RoundRectangle { CornerRadius = 14 }
+            });
+        }
         if (ride.Str("pin").Length > 0)
             sheet.Add(new Label { Text = L("PIN ", "پن ") + ride.Str("pin") + L(" — give this to your rider", " — یہ پن رائیڈر کو دیں"), FontAttributes = FontAttributes.Bold, TextColor = C("#166534") });
         var actions = new Grid { ColumnDefinitions = { new ColumnDefinition(GridLength.Auto), new ColumnDefinition(GridLength.Auto), new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) }, ColumnSpacing = 10 };

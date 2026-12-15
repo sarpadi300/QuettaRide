@@ -118,6 +118,18 @@ public static partial class AdminEndpoints
             else body.Append(Panel("Dispatch",Empty("No riders available for an offer","Check again when another eligible rider is available.")));
             body.Append(Panel("Cancellation",Form($"/admin/trip/{id}/cancel",token,Input("reason","Cancellation reason"),"Cancel ride","danger")));
         }
+        if(StaffAccess.Has(ctx.User,"dispatch")&&trip.State=="InProgress")
+        {
+            var parcel=await db.Set<Parcel>().FindAsync(id);
+            var waiting=parcel==null
+                ? "<p>This ride is still open, so the customer and the rider cannot take another one.</p>"
+                : "<p>The rider is waiting for the customer's 6-digit delivery code"
+                  +(string.IsNullOrWhiteSpace(parcel.Description)?"":$" for {E(parcel.Description)}")
+                  +". If that code is missing, close the trip here. Both people can then take a new ride.</p>";
+            body.Append(Panel("Close a stuck trip",waiting+
+                Form($"/admin/trip/{id}/cancel",token,Input("reason","Why the office is closing it",attributes:"maxlength=200"),"Cancel and free both","danger")+
+                Form($"/admin/trip/{id}/finish",token,Input("reason","Why it should be marked finished",attributes:"maxlength=200"),"Mark finished without the code")));
+        }
         if(StaffAccess.Has(ctx.User,"finance")&&trip.CompanyId is Guid companyId)
         {
             var company=await FindCompany(db,companyId);

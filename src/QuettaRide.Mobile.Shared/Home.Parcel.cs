@@ -131,7 +131,7 @@ public partial class Home
             else
                 Card(Caption(L("The delivery code is not on screen. Issue a new one. The rider enters it to finish.",
                     "ڈیلیوری کوڈ نظر نہیں آ رہا۔ نیا کوڈ جاری کریں۔ رائیڈر اسے آخر میں درج کرے گا۔")));
-            Button(L("Issue new delivery code", "نیا ڈیلیوری کوڈ جاری کریں"), () => UpdateTrip(ride.Str("id"), "reset-delivery-code"), secondary: true);
+            Button(L("New delivery code", "نیا ڈیلیوری کوڈ"), () => UpdateTrip(ride.Str("id"), "reset-delivery-code"));
         }
     }
 
