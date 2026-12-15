@@ -29,7 +29,7 @@ internal sealed class PlaceSearch(Func<string, CancellationToken, Task<JsonNode>
         {
             if (query.Length == 0 && !suggestions) { show(new JsonArray()); return; }
             pending();
-            if (!immediate) await Task.Delay(350, next.Token);
+            if (!immediate) await Task.Delay(160, next.Token);
             next.Token.ThrowIfCancellationRequested();
             fetching = true;
             var items = await fetch(query, next.Token);

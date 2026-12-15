@@ -216,7 +216,7 @@ public partial class Home
                     try { await RequestOffer(); }
                     catch { service = previousService; vehicle = previousVehicle; throw; }
                 });
-            else FrontBooking();
+            else DrawBooking();
         });
         return Task.CompletedTask;
     }
@@ -276,55 +276,51 @@ public partial class Home
         return text.Length <= 200 ? text : text[..200];
     }
 
-    void FrontBooking()
+    void FrontBooking() => DrawBooking();
+
+    void BookingPreview()
     {
         Glass(true);
-        quoteMore = true;
-        var types = CustomerVehicleTypes();
-        if (service != "Parcel")
-        {
-            var rides = types.Where(type => type != "Parcel").ToList();
-            if (rides.Count > 0 && !rides.Contains(vehicle)) vehicle = rides[0];
-        }
-        else if (vehicle is not ("Bike" or "Rickshaw")) vehicle = "Bike";
         if (pickup == null && KnownDevicePoint() is { } here) pickup = here;
         var root = new Grid { RowDefinitions = { new RowDefinition(GridLength.Star), new RowDefinition(GridLength.Auto) } };
         root.Add(MapFill(pickup, destination));
-        var menu = Circle("☰", () => OpenMenu(null, EventArgs.Empty));
-        menu.HorizontalOptions = LayoutOptions.Start;
-        menu.VerticalOptions = LayoutOptions.Start;
-        menu.Margin = new Thickness(14, 14, 0, 0);
-        root.Add(menu);
-        var bubbleWords = new VerticalStackLayout { Spacing = 0 };
-        bubbleWords.Add(new Label { Text = L("Your pickup", "آپ کا پک اپ"), FontSize = 14, HorizontalTextAlignment = TextAlignment.Center, TextColor = C("#374151") });
-        var save = new Label { Text = L("Save", "محفوظ"), FontSize = 14, FontAttributes = FontAttributes.Bold, TextColor = C("#16A34A"), HorizontalTextAlignment = TextAlignment.Center };
-        bubbleWords.Add(save);
-        var bubble = new Border
+        var top = new Grid
         {
-            Content = bubbleWords, BackgroundColor = Color.FromRgba(255, 255, 255, 0.94), Stroke = C("#86EFAC"),
-            StrokeThickness = 1.4, Padding = new Thickness(18, 8), HorizontalOptions = LayoutOptions.Center, VerticalOptions = LayoutOptions.Center,
-            StrokeShape = new RoundRectangle { CornerRadius = 24 }, Margin = new Thickness(0, 0, 0, 70)
+            ColumnDefinitions = { new ColumnDefinition(GridLength.Auto), new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) },
+            Margin = new Thickness(12, 10, 12, 0), ColumnSpacing = 8, VerticalOptions = LayoutOptions.Start
         };
-        bubble.Shadow = SoftShadow();
-        var saveTap = new TapGestureRecognizer();
-        saveTap.Tapped += (_, _) => { if (pickup != null) AskSave(pickup); else _ = Run(() => Choose(true)); };
-        bubble.GestureRecognizers.Add(saveTap);
-        SemanticProperties.SetDescription(bubble, L("Save this pickup", "یہ پک اپ محفوظ کریں"));
-        root.Add(bubble, 0, 0);
+        top.Add(Circle("☰", () => OpenMenu(null, EventArgs.Empty), size: 44));
+        top.Add(RouteCapsule(
+            pickup?.Str("name") is { Length: > 0 } fromName ? fromName : L("Set pickup", "پک اپ"),
+            destination?.Str("name") is { Length: > 0 } toName ? toName : L("Enter Dropoff", "ڈراپ آف"),
+            () => EditStops()), 1, 0);
+        top.Add(Circle("+", () => EditStops(), size: 44), 2, 0);
+        root.Add(top);
         if (service == "Parcel") ParcelCapBanner(root);
-
-        var sheet = new VerticalStackLayout { Spacing = 12, Padding = new Thickness(14, 8, 14, 16) };
-        sheet.Add(new Label
+        var sheet = new VerticalStackLayout { Spacing = 10, Padding = new Thickness(14, 10, 14, 16), BackgroundColor = Colors.White };
+        sheet.Add(ModeRow());
+        var classes = service == "Parcel"
+            ? new List<string> { "Bike", "Rickshaw" }
+            : VehicleChoices().Where(type => type != "Parcel").ToList();
+        sheet.Add(VehicleRow(classes, new Dictionary<string, Label>()));
+        if (service == "Parcel") ParcelFields(sheet);
+        var go = new Button
         {
-            Text = L("Choose Ride or Parcel", "سواری یا پارسل منتخب کریں"),
-            FontSize = 13, FontAttributes = FontAttributes.Bold, TextColor = C("#166534"),
-            HorizontalTextAlignment = TextAlignment.Center
+            Text = destination == null
+                ? L("Choose drop-off", "ڈراپ آف منتخب کریں")
+                : service == "Parcel" ? L("See parcel fare", "پارسل کا کرایہ") : L("See fare", "کرایہ دیکھیں"),
+            BackgroundColor = C("#15803D"), TextColor = Colors.White, FontAttributes = FontAttributes.Bold,
+            CornerRadius = 24, HeightRequest = 50, TextTransform = TextTransform.None, FontSize = 16
+        };
+        go.Clicked += (_, _) => _ = Run(async () =>
+        {
+            if (pickup == null) { await Choose(true); return; }
+            if (destination == null) { await Choose(false); return; }
+            await RememberPickup(pickup);
+            await RequestOffer();
         });
-        sheet.Add(HomeMode());
-        sheet.Add(RouteCard());
-        sheet.Add(PlaceChips());
-        sheet.Add(RideButton(types.Count > 0));
-        root.Add(sheet, 0, 1);
+        sheet.Add(go);
+        root.Add(new ScrollView { MaximumHeightRequest = 420, Content = sheet }, 0, 1);
         if (gpsNeeded && !RideClient.TestingBuild)
         {
             var dialog = GpsDialog();
@@ -1191,7 +1187,7 @@ public partial class Home
             root.Add(eta);
         }
         var top = new Grid { ColumnDefinitions = { new ColumnDefinition(GridLength.Auto), new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) }, Margin = new Thickness(12, 10, 12, 0), ColumnSpacing = 8, VerticalOptions = LayoutOptions.Start };
-        top.Add(Circle("‹", () => _ = Run(() => Dashboard()), size: 44));
+        top.Add(Circle("☰", () => OpenMenu(null, EventArgs.Empty), size: 44));
         top.Add(RouteCapsule(estimate.Str("pickup"), estimate.Str("destination"), () => EditStops()), 1, 0);
         top.Add(Circle("+", () => EditStops(), size: 44), 2, 0);
         root.Add(top);
@@ -1430,6 +1426,11 @@ public partial class Home
                 {
                     service = picked == "Parcel" ? "Parcel" : "Ride";
                     vehicle = picked == "Parcel" ? "Bike" : picked;
+                }
+                if (pickup == null || destination == null)
+                {
+                    BookingPreview();
+                    return;
                 }
                 if (classEstimates.TryGetValue(picked, out var cached))
                 {

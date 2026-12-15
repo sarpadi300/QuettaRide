@@ -86,7 +86,76 @@ public partial class Home
         }
         else
         {
-            Section(L("Rider responses", "رائیڈرز کے جواب") + $" ({replies.Length})");
+            long yours = (long)quote.Num("fare");
+            foreach (var offer in replies)
+            {
+                var name = offer.Str("name");
+                if (name.Length == 0) name = L("Rider", "رائیڈر");
+                long asked = (long)offer.Num("fare");
+                long diff = asked - yours;
+                string money = "PKR " + (asked / 100m).ToString("0.##");
+                string diffLabel = diff > 0
+                    ? "+PKR " + (diff / 100m).ToString("0.##") + " " + L("above your offer", "آپ کی پیشکش سے زیادہ")
+                    : diff < 0
+                        ? "PKR " + ((-diff) / 100m).ToString("0.##") + " " + L("below your offer", "آپ کی پیشکش سے کم")
+                        : L("Matches your offer", "آپ کی پیشکش کے برابر");
+                var plateSuffix = new string(offer.Str("plate").Where(char.IsLetterOrDigit).TakeLast(3).ToArray());
+                string meta = VehicleName(offer.Str("vehicleType"));
+                if (plateSuffix.Length > 0) meta += " · ••• " + plateSuffix;
+                meta += " · " + OfferRating(offer);
+                meta += " · " + $"{offer.Num("completedTrips"):0} " + L("trips", "سفر");
+                var card = new Grid();
+                var stack = new VerticalStackLayout { Spacing = 8, Padding = new Thickness(12, 14, 12, 12) };
+                var head = new Grid { ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) } };
+                var tag = new VerticalStackLayout { Spacing = 2 };
+                tag.Add(new Label { Text = L("Rider counter-offer", "رائیڈر کی کاؤنٹر آفر"), TextColor = C("#FBBF24"), FontAttributes = FontAttributes.Bold, FontSize = 12 });
+                tag.Add(new Label { Text = PickupEstimate(offer), TextColor = C("#E2E8F0"), FontSize = 12 });
+                head.Add(tag);
+                var priceCol = new VerticalStackLayout { Spacing = 2, HorizontalOptions = LayoutOptions.End };
+                priceCol.Add(new Label { Text = money, TextColor = C("#FBBF24"), FontSize = 20, FontAttributes = FontAttributes.Bold, HorizontalTextAlignment = TextAlignment.End });
+                priceCol.Add(new Label { Text = diffLabel, TextColor = diff > 0 ? C("#4ADE80") : C("#E2E8F0"), FontSize = 11, HorizontalTextAlignment = TextAlignment.End });
+                head.Add(priceCol, 1, 0);
+                stack.Add(head);
+                var who = new Grid { ColumnDefinitions = { new ColumnDefinition(GridLength.Auto), new ColumnDefinition(GridLength.Star) }, ColumnSpacing = 8 };
+                who.Add(new Border
+                {
+                    Content = new Label { Text = StringInfo.GetNextTextElement(name.Trim()), TextColor = Colors.White, FontAttributes = FontAttributes.Bold, FontSize = 14, HorizontalTextAlignment = TextAlignment.Center, VerticalTextAlignment = TextAlignment.Center },
+                    BackgroundColor = C("#1E293B"), WidthRequest = 36, HeightRequest = 36, StrokeThickness = 0, StrokeShape = new RoundRectangle { CornerRadius = 18 }
+                });
+                var facts = new VerticalStackLayout { Spacing = 1, VerticalOptions = LayoutOptions.Center };
+                facts.Add(new Label { Text = name, TextColor = Colors.White, FontAttributes = FontAttributes.Bold, FontSize = 15 });
+                facts.Add(new Label { Text = meta, TextColor = C("#CBD5E1"), FontSize = 12 });
+                who.Add(facts, 1, 0);
+                stack.Add(who);
+                stack.Add(new Label { Text = quote.Str("pickup") + " → " + quote.Str("destination"), TextColor = C("#E2E8F0"), FontSize = 12, MaxLines = 2, LineBreakMode = LineBreakMode.TailTruncation });
+                var choices = new Grid { ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(new GridLength(1.6, GridUnitType.Star)) }, ColumnSpacing = 8 };
+                var decline = new Button { Text = L("Decline", "مسترد"), BackgroundColor = C("#111D32"), TextColor = C("#E2E8F0"), BorderColor = C("#334155"), BorderWidth = 1, CornerRadius = 10, TextTransform = TextTransform.None, FontAttributes = FontAttributes.Bold, HeightRequest = 44 };
+                var accept = new Button { Text = L("Accept ", "قبول ") + money, BackgroundColor = C("#16A34A"), TextColor = Colors.White, CornerRadius = 10, TextTransform = TextTransform.None, FontAttributes = FontAttributes.Bold, HeightRequest = 44 };
+                string searchId = ride.Str("id");
+                string offerId = offer.Str("offerId");
+                decline.Clicked += (_, _) => _ = Run(() => DecideCounter(searchId, offerId, false));
+                accept.Clicked += (_, _) => _ = Run(() => asked > yours ? DecideCounter(searchId, offerId, true) : ConfirmRider(searchId, offer, "PKR " + (yours / 100m).ToString("0.##")));
+                choices.Add(decline);
+                choices.Add(accept, 1, 0);
+                stack.Add(choices);
+                card.Add(new Border
+                {
+                    Content = stack, BackgroundColor = C("#132238"), Stroke = C("#F59E0B"), StrokeThickness = 1.5,
+                    StrokeShape = new RoundRectangle { CornerRadius = 14 }, Padding = 0
+                });
+                var timer = new BoxView { Color = C("#F59E0B"), HeightRequest = 3, HorizontalOptions = LayoutOptions.Fill, VerticalOptions = LayoutOptions.Start, InputTransparent = true };
+                card.Add(timer);
+                if (presentedOffers.Add(offer.Str("offerId")) && MotionEnabled)
+                {
+                    card.TranslationY = -12;
+                    card.Loaded += (_, _) =>
+                    {
+                        if (visible && MotionEnabled)
+                            new Animation(p => card.TranslationY = -12 * (1 - p)).Commit(card, "OfferArrival", length: 220, easing: Easing.CubicOut, finished: (_, _) => card.TranslationY = 0);
+                    };
+                }
+                Body.Add(card);
+            }
             Link(L("Sort riders", "رائیڈرز کی ترتیب"), SortName(riderSort), async () =>
             {
                 var choice = await SelectOption(L("Sort riders", "رائیڈرز کی ترتیب"), ["recommended", "eta", "rating"], SortName);
@@ -95,69 +164,6 @@ public partial class Home
                 Preferences.Set("rider-offer-sort", choice);
                 await Dashboard();
             });
-            if (riderSort == "recommended")
-                Body.Add(Caption(L("Similar pickup times are ranked by rating and completed trips.",
-                    "آمد کے قریب اوقات میں ترتیب ریٹنگ اور مکمل سفروں کے مطابق ہے۔")));
-            string[] colors = ["#ECFDF5", "#EFF6FF", "#FFF7ED", "#F5F3FF", "#FDF2F8"];
-            for (int index = 0; index < replies.Length; index++)
-            {
-                var offer = replies[index];
-                var name = offer.Str("name");
-                var vehicleDescription = L("Verified vehicle", "تصدیق شدہ گاڑی") + " · " + VehicleName(offer.Str("vehicleType"));
-                var plateSuffix = new string(offer.Str("plate").Where(char.IsLetterOrDigit).TakeLast(3).ToArray());
-                if (plateSuffix.Length > 0) vehicleDescription += " · ••• " + plateSuffix;
-                var profile = new VerticalStackLayout { Spacing = 5 };
-                var identity = new Grid { ColumnSpacing = 10, ColumnDefinitions =
-                    { new ColumnDefinition(GridLength.Auto), new ColumnDefinition(GridLength.Star) } };
-                var initial = Copy(string.IsNullOrWhiteSpace(name) ? "•" : StringInfo.GetNextTextElement(name.Trim()), 19, true);
-                initial.HorizontalTextAlignment = TextAlignment.Center;
-                var avatar = Panel(initial, 0, 20);
-                avatar.WidthRequest = avatar.HeightRequest = 40;
-                avatar.VerticalOptions = LayoutOptions.Center;
-                avatar.SetAppThemeColor(BackgroundColorProperty, C("#dee5f0"), C("#303c4d"));
-                AutomationProperties.SetIsInAccessibleTree(avatar, false);
-                var heading = Copy(name, 21, true);
-                SemanticProperties.SetHeadingLevel(heading, SemanticHeadingLevel.Level3);
-                var title = new VerticalStackLayout { Spacing = 1 };
-                title.Add(heading);
-                title.Add(Caption(vehicleDescription));
-                identity.Add(avatar);
-                identity.Add(title, 1, 0);
-                profile.Add(identity);
-                profile.Add(Copy(OfferRating(offer), 16, true));
-                profile.Add(Caption($"{offer.Num("completedTrips"):0} " + L("completed trips", "مکمل سفر")));
-                profile.Add(Copy(PickupEstimate(offer), 16));
-                long fare = (long)offer.Num("fare");
-                long basis = (long)search.Num("fare");
-                profile.Add(Copy("PKR " + (fare / 100m).ToString("0.##"), 22, true));
-                if (fare > basis)
-                    profile.Add(Caption("+PKR " + ((fare - basis) / 100m).ToString("0.##") + " " + L("counter", "کاؤنٹر")));
-                var expires = OfferUntil(offer);
-                if (expires.Length > 0) profile.Add(Caption(L("Offer valid until ", "پیشکش کا آخری وقت ") + expires));
-                var choices = new Grid { ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(new GridLength(2, GridUnitType.Star)) }, ColumnSpacing = 8 };
-                var decline = new Button { Text = L("Decline", "مسترد"), BackgroundColor = C("#F1F5F9"), TextColor = C("#475569"), CornerRadius = 10, TextTransform = TextTransform.None, FontAttributes = FontAttributes.Bold };
-                var accept = new Button { Text = fare > basis ? L("Accept PKR ", "قبول PKR ") + (fare / 100m).ToString("0.##") : L("Choose ", "منتخب کریں · ") + name, BackgroundColor = C("#16A34A"), TextColor = Colors.White, CornerRadius = 10, TextTransform = TextTransform.None, FontAttributes = FontAttributes.Bold };
-                string searchId = ride.Str("id");
-                string offerId = offer.Str("offerId");
-                decline.Clicked += (_, _) => _ = Run(() => DecideCounter(searchId, offerId, false));
-                accept.Clicked += (_, _) => _ = Run(() => fare > basis ? DecideCounter(searchId, offerId, true) : ConfirmRider(searchId, offer, search.Money("fare")));
-                choices.Add(decline);
-                choices.Add(accept, 1, 0);
-                profile.Add(choices);
-                var card = Panel(profile);
-                card.BackgroundColor = C(colors[index % colors.Length]);
-                if (presentedOffers.Add(offer.Str("offerId")))
-                {
-                    card.Loaded += (_, _) =>
-                    {
-                        if (visible && MotionEnabled)
-                            new Animation(p => card.TranslationY = 7 * (1 - p)).Commit(card, "OfferArrival",
-                                length: 220, easing: Easing.CubicOut, finished: (_, _) => card.TranslationY = 0);
-                    };
-                    card.Unloaded += (_, _) => card.AbortAnimation("OfferArrival");
-                }
-                Body.Add(card);
-            }
         }
         Button(L("Refresh rider responses", "رائیڈرز کے جواب تازہ کریں"), () => Dashboard(), true);
     }
@@ -216,7 +222,7 @@ public partial class Home
             card.Add(who);
             card.Add(new Label { Text = L("Offered Fare: PKR ", "پیش کردہ کرایہ: PKR ") + (fare / 100m).ToString("0.##"), FontSize = 20, FontAttributes = FontAttributes.Bold, TextColor = C("#15803D") });
             if (fare > basis)
-                card.Add(new Label { Text = "+PKR " + ((fare - basis) / 100m).ToString("0.##") + " " + L("from your initial PKR ", "آپ کے ابتدائی PKR ") + (basis / 100m).ToString("0.##"), TextColor = C("#16A34A"), FontSize = 13 });
+                card.Add(new Label { Text = "+PKR " + ((fare - basis) / 100m).ToString("0.##") + " " + L("above your offer of PKR ", "آپ کی پیشکش PKR ") + (basis / 100m).ToString("0.##"), TextColor = C("#166534"), FontSize = 13 });
             var buttons = new Grid { ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Star) }, ColumnSpacing = 8 };
             string tripId = ride.Str("id");
             string offerId = offer.Str("offerId");

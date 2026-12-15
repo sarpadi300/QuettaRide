@@ -137,25 +137,108 @@ public partial class Home
 
     void DeliveryControls(string id, JsonNode parcel)
     {
-        if (deliveryTrip != id) { deliveryTrip = id; deliveryCode = goodsReceived = ""; }
-        var code = Field(L("Delivery code from the customer", "گاہک کا ڈیلیوری کوڈ"), deliveryCode, Keyboard.Numeric);
-        code.MaxLength = 6;
-        code.FlowDirection = FlowDirection.LeftToRight;
-        code.TextChanged += (_, e) => deliveryCode = e.NewTextValue ?? "";
-        if (parcel.Num("codPaisa") > 0)
+        if (deliveryTrip != id) { deliveryTrip = id; deliveryCode = ""; }
+        long cod = (long)parcel.Num("codPaisa");
+        var cash = new VerticalStackLayout { Spacing = 2 };
+        cash.Add(new Label { Text = L("Collect cash", "نقد وصول کریں"), FontSize = 12, TextColor = C("#FDE68A") });
+        cash.Add(new Label { Text = "PKR " + (cod / 100m).ToString("0.##"), FontSize = 22, FontAttributes = FontAttributes.Bold, TextColor = C("#FBBF24") });
+        cash.Add(new Label
         {
-            var goods = Field(L("Goods cash received (PKR)", "سامان کی وصول شدہ رقم (روپے)"), goodsReceived, Keyboard.Numeric);
-            goods.TextChanged += (_, e) => goodsReceived = e.NewTextValue ?? "";
-        }
-        Button(L("Code matches — parcel delivered", "کوڈ درست — پارسل پہنچ گیا"), async () =>
+            Text = cod <= 0
+                ? L("No goods cash. The delivery code is enough.", "سامان کی نقد رقم نہیں۔ ڈیلیوری کوڈ کافی ہے۔")
+                : L("This goods amount is already agreed. Do not type it.", "سامان کی یہ رقم پہلے سے طے ہے۔ اسے دوبارہ نہ لکھیں۔"),
+            FontSize = 12, TextColor = C("#E2E8F0")
+        });
+        Body.Add(new Border
         {
-            var amount = parcel.Num("codPaisa") == 0 ? 0L : GoodsPaisa(goodsReceived);
-            if (amount == null || amount.Value != (long)parcel.Num("codPaisa"))
-                throw new InvalidOperationException(L("Enter the exact goods cash received.", "سامان کی وصول شدہ درست رقم درج کریں۔"));
-            await api.Call("trips/" + id, new { action = "complete", deliveryCode, codCollectedPaisa = amount.Value });
+            Content = cash, BackgroundColor = C("#111D32"), Stroke = C("#F59E0B"), StrokeThickness = 1.4,
+            Padding = new Thickness(12, 10), StrokeShape = new RoundRectangle { CornerRadius = 14 }
+        });
+        var boxes = new Entry[6];
+        var row = new HorizontalStackLayout { Spacing = 6, HorizontalOptions = LayoutOptions.Center };
+        var finish = new Button
+        {
+            Text = "✓  " + L("Verify code and finish", "کوڈ دیکھیں اور مکمل کریں") + " · PKR " + (cod / 100m).ToString("0.##"),
+            BackgroundColor = C("#16A34A"), TextColor = Colors.White, FontAttributes = FontAttributes.Bold,
+            CornerRadius = 12, HeightRequest = 48, TextTransform = TextTransform.None
+        };
+        finish.Clicked += (_, _) => _ = Run(async () =>
+        {
+            var pin = string.Concat(boxes.Select(box => box.Text));
+            if (pin.Length != 6)
+                throw new InvalidOperationException(L("Enter the 6-digit delivery code from the customer.", "گاہک کا 6 ہندسوں والا ڈیلیوری کوڈ درج کریں۔"));
+            await api.Call("trips/" + id, new { action = "complete", deliveryCode = pin, codCollectedPaisa = cod });
             RideAudio.Play(RideCue.Confirm);
             deliveryTrip = deliveryCode = goodsReceived = "";
             await Details(id);
+        });
+        finish.IsEnabled = false;
+        finish.Opacity = 0.45;
+        var frames = new Border[6];
+        void Paint()
+        {
+            deliveryCode = string.Concat(boxes.Select(box => box.Text));
+            bool ready = deliveryCode.Length == 6;
+            finish.IsEnabled = ready;
+            finish.Opacity = ready ? 1 : 0.45;
+            for (int n = 0; n < 6; n++)
+                if (frames[n] != null) frames[n].Stroke = C((boxes[n].Text ?? "").Length == 1 ? "#22C55E" : "#334155");
+        }
+        for (int i = 0; i < 6; i++)
+        {
+            int index = i;
+            var box = new Entry
+            {
+                Keyboard = Keyboard.Numeric, MaxLength = 1, FontSize = 20, FontAttributes = FontAttributes.Bold,
+                HorizontalTextAlignment = TextAlignment.Center, TextColor = Colors.White, BackgroundColor = C("#080E1A"),
+                WidthRequest = 40, HeightRequest = 46, FlowDirection = FlowDirection.LeftToRight
+            };
+            boxes[i] = box;
+            int revision = 0;
+            box.TextChanged += (_, _) =>
+            {
+                var digits = new string((box.Text ?? "").Where(char.IsDigit).ToArray());
+                if (index == 0 && digits.Length > 1)
+                {
+                    int mine = ++revision;
+                    box.Dispatcher.Dispatch(() =>
+                    {
+                        if (mine != revision) return;
+                        for (int n = 0; n < 6; n++)
+                            boxes[n].Text = n < digits.Length ? digits[n].ToString() : "";
+                        boxes[Math.Min(5, digits.Length)].Focus();
+                    });
+                    return;
+                }
+                var digit = digits.Length > 0 ? digits[..1] : "";
+                if ((box.Text ?? "") != digit)
+                {
+                    int mine = ++revision;
+                    box.Dispatcher.Dispatch(() =>
+                    {
+                        if (mine != revision) return;
+                        try { box.Text = digit; box.CursorPosition = digit.Length; } catch (Exception) { }
+                    });
+                    return;
+                }
+                Paint();
+                if (digit.Length == 1 && index < 5) boxes[index + 1].Focus();
+            };
+            row.Add(frames[i] = new Border
+            {
+                Content = box, BackgroundColor = C("#080E1A"), Stroke = C("#334155"), StrokeThickness = 1.5,
+                WidthRequest = 40, HeightRequest = 46, Padding = 0, StrokeShape = new RoundRectangle { CornerRadius = 10 }
+            });
+        }
+        var pinCard = new VerticalStackLayout { Spacing = 10, Padding = new Thickness(10, 12) };
+        pinCard.Add(new Label { Text = L("Delivery code", "ڈیلیوری کوڈ"), FontSize = 14, FontAttributes = FontAttributes.Bold, TextColor = Colors.White, HorizontalTextAlignment = TextAlignment.Center });
+        pinCard.Add(new Label { Text = L("6 digits from the customer. No cash to type.", "گاہک کے 6 ہندسے۔ رقم لکھنے کی ضرورت نہیں۔"), FontSize = 12, TextColor = C("#CBD5E1"), HorizontalTextAlignment = TextAlignment.Center });
+        pinCard.Add(row);
+        pinCard.Add(finish);
+        Body.Add(new Border
+        {
+            Content = pinCard, BackgroundColor = C("#111D32"), Stroke = C("#1E293B"), StrokeThickness = 1,
+            StrokeShape = new RoundRectangle { CornerRadius = 14 }
         });
     }
 }

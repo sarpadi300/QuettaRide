@@ -10,16 +10,29 @@ public partial class Home
         var quote = ride["quote"]!;
         long current = (long)quote.Num("fare");
         long version = (long)ride.Num("fareVersion");
-        string Money(long paisa) => "Rs. " + (paisa / 100m).ToString("0.##");
-        var offerText = Copy(Money(current), 22, true);
-        var controls = FareStepButtons(quote, () => current, fare =>
+        long initial = (long)ride.Num("initialFare");
+        var host = new VerticalStackLayout { Spacing = 6, Padding = new Thickness(10, 10) };
+        host.Add(new Label
+        {
+            Text = L("Your offer", "آپ کی پیشکش") + " · " + quote.Str("pickup") + " → " + quote.Str("destination"),
+            TextColor = C("#CBD5E1"), FontSize = 12, HorizontalTextAlignment = TextAlignment.Center, MaxLines = 2
+        });
+        host.Add(FareStepButtons(quote, () => current, fare =>
         {
             current = fare;
-            offerText.Text = Money(fare);
             _ = Run(() => UpdateOffer(fare));
+        }));
+        if (initial > 0 && initial != current)
+            host.Add(new Label
+            {
+                Text = L("First estimate PKR ", "پہلا تخمینہ PKR ") + (initial / 100m).ToString("0.##"),
+                TextColor = C("#94A3B8"), FontSize = 12, HorizontalTextAlignment = TextAlignment.Center
+            });
+        Body.Add(new Border
+        {
+            Content = host, BackgroundColor = C("#111D32"), Stroke = C("#1E293B"), StrokeThickness = 1,
+            StrokeShape = new RoundRectangle { CornerRadius = 14 }
         });
-        Card(Caption(L("Current offer", "موجودہ پیشکش")), offerText,
-            controls, Caption(L("Initial estimate", "ابتدائی کرایہ") + " · " + ride.Money("initialFare")));
 
         async Task UpdateOffer(long fare)
         {

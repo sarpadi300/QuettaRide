@@ -204,8 +204,8 @@ public partial class Home
         string money = "PKR " + (fare / 100m).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
         string who = offer.Str("customerName");
         if (who.Length == 0) who = L("Customer", "صارف");
-        var card = new VerticalStackLayout { Spacing = 4, Padding = new Thickness(11, 10) };
-        var timer = new BoxView { Color = C("#22C55E"), HeightRequest = 3, HorizontalOptions = LayoutOptions.Fill };
+        var card = new VerticalStackLayout { Spacing = 4, Padding = new Thickness(11, 14, 11, 10) };
+        var timer = new BoxView { Color = C("#22C55E"), HeightRequest = 3, HorizontalOptions = LayoutOptions.Fill, VerticalOptions = LayoutOptions.Start, InputTransparent = true };
         var head = new Grid { ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) } };
         head.Add(new Label
         {
@@ -224,8 +224,13 @@ public partial class Home
         }
         card.Add(new Label
         {
-            Text = "● " + offer.Str("pickup") + "  →  ● " + offer.Str("destination"),
+            Text = "● " + offer.Str("pickup"),
             TextColor = C("#E2E8F0"), FontSize = 12, MaxLines = 2, LineBreakMode = LineBreakMode.TailTruncation
+        });
+        card.Add(new Label
+        {
+            Text = "● " + offer.Str("destination"),
+            TextColor = C("#FDE68A"), FontSize = 12, MaxLines = 2, LineBreakMode = LineBreakMode.TailTruncation
         });
         if (!peek)
         {

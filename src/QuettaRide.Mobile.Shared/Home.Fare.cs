@@ -22,53 +22,51 @@ public partial class Home
     View FareStepButtons(JsonNode quote, Func<long> currentFare, Action<long> changeFare)
     {
         long step = (long)quote.Num("offerStepPaisa");
-        long minimum = Math.Max(1, (long)quote["fareDetails"].Num("minimumOfferPaisa"));
-        long maximum = (long)quote.Num("maximumOfferPaisa");
-        var band = new Grid
+        if (step <= 0) step = 500;
+        long minimum = quote["fareDetails"] == null ? Math.Max(step, 500) : Math.Max(1, (long)quote["fareDetails"].Num("minimumOfferPaisa"));
+        long maximum = quote.Num("maximumOfferPaisa") > 0 ? (long)quote.Num("maximumOfferPaisa") : currentFare() + step * 20;
+        int rupees = Math.Max(1, (int)Math.Round(step / 100.0));
+        var amount = new Label
         {
-            RowDefinitions = { new RowDefinition(GridLength.Auto), new RowDefinition(GridLength.Auto), new RowDefinition(GridLength.Auto) },
-            RowSpacing = 0
+            FontSize = 20, FontAttributes = FontAttributes.Bold, TextColor = Colors.White,
+            HorizontalTextAlignment = TextAlignment.Center, VerticalOptions = LayoutOptions.Center,
+            LineBreakMode = LineBreakMode.NoWrap
         };
-        Button higher = new();
-        Label amount = new();
-        Button lower = new();
-        higher = OfferStep(true);
-        amount = new Label
+        var hint = new Label
         {
-            FontSize = 30, FontAttributes = FontAttributes.Bold,
-            HorizontalTextAlignment = TextAlignment.Center, HorizontalOptions = LayoutOptions.Center
+            Text = L("Your offered fare", "آپ کا پیش کردہ کرایہ"), FontSize = 11, TextColor = C("#DCFCE7"),
+            HorizontalTextAlignment = TextAlignment.Center
         };
-        amount.SetAppThemeColor(Label.TextColorProperty, C("#15803D"), C("#86EFAC"));
-        lower = OfferStep(false);
-        band.Add(higher, 0, 0);
-        band.Add(amount, 0, 1);
-        band.Add(lower, 0, 2);
-        var frame = new Border
+        var center = new VerticalStackLayout { Spacing = 0, HorizontalOptions = LayoutOptions.Center, VerticalOptions = LayoutOptions.Center };
+        center.Add(amount);
+        center.Add(hint);
+        var lower = Step();
+        var higher = Step();
+        var grid = new Grid
         {
-            Content = band, StrokeThickness = 0, Padding = new Thickness(8, 4),
-            StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 18 }
+            HeightRequest = 64, MinimumHeightRequest = 64,
+            ColumnDefinitions = { new ColumnDefinition(64), new ColumnDefinition(GridLength.Star), new ColumnDefinition(64) },
+            Padding = new Thickness(6, 0)
         };
-        frame.SetAppThemeColor(BackgroundColorProperty, C("#DCFCE7"), C("#14532D"));
+        grid.Add(lower);
+        grid.Add(center, 1, 0);
+        grid.Add(higher, 2, 0);
+        var pill = new Grid { HeightRequest = 64, MinimumHeightRequest = 64 };
+        pill.Add(new BoxView { Color = C("#15803D"), CornerRadius = 32, HorizontalOptions = LayoutOptions.Fill, VerticalOptions = LayoutOptions.Fill });
+        pill.Add(grid);
+        lower.Clicked += (_, _) => Change(-step);
+        higher.Clicked += (_, _) => Change(step);
         Refresh();
-        return frame;
+        return pill;
 
-        Button OfferStep(bool up)
+        Button Step() => new()
         {
-            var button = new Button
-            {
-                FontSize = 14, FontAttributes = FontAttributes.Bold, TextTransform = TextTransform.None,
-                BackgroundColor = Colors.Transparent, Padding = new Thickness(4, 0), MinimumHeightRequest = 36,
-                HorizontalOptions = LayoutOptions.Fill
-            };
-            button.SetAppThemeColor(Microsoft.Maui.Controls.Button.TextColorProperty, C("#166534"), C("#BBF7D0"));
-            button.Clicked += (_, _) => Change(up ? step : -step);
-            SemanticProperties.SetDescription(button, up
-                ? L("Higher fare for a faster pickup", "زیادہ کرایہ، جلدی پک اپ")
-                : L("Lower fare for a longer wait", "کم کرایہ، زیادہ انتظار"));
-            return button;
-        }
+            TextColor = Colors.White, BackgroundColor = C("#14532D"), FontSize = 16, FontAttributes = FontAttributes.Bold,
+            WidthRequest = 48, HeightRequest = 48, MinimumWidthRequest = 48, MinimumHeightRequest = 48,
+            CornerRadius = 24, Padding = 0, HorizontalOptions = LayoutOptions.Center, VerticalOptions = LayoutOptions.Center
+        };
 
-        bool Allowed(long fare) => step > 0 && fare >= minimum && fare <= maximum;
+        bool Allowed(long fare) => fare >= minimum && fare <= maximum;
 
         void Change(long delta)
         {
@@ -82,14 +80,14 @@ public partial class Home
         {
             long current = currentFare();
             amount.Text = "Rs. " + (current / 100m).ToString("0.##");
-            long up = current + step;
-            long down = current - step;
-            higher.Text = Allowed(up) ? "+5" : L("Top fare", "زیادہ سے زیادہ کرایہ");
-            lower.Text = Allowed(down) ? "−5" : L("Lowest fare", "کم سے کم کرایہ");
-            higher.IsEnabled = Allowed(up);
-            lower.IsEnabled = Allowed(down);
-            higher.Opacity = higher.IsEnabled ? 1 : .4;
-            lower.Opacity = lower.IsEnabled ? 1 : .4;
+            bool up = Allowed(current + step);
+            bool down = Allowed(current - step);
+            higher.Text = "+" + rupees;
+            lower.Text = "−" + rupees;
+            higher.IsEnabled = up;
+            lower.IsEnabled = down;
+            higher.Opacity = up ? 1 : .45;
+            lower.Opacity = down ? 1 : .45;
         }
     }
 

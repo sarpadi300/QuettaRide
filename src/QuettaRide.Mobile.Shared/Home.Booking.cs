@@ -8,43 +8,110 @@ public partial class Home
     string placeTab = "map";
     readonly System.Collections.Generic.Dictionary<string, JsonNode> classEstimates = new();
 
+    bool quoting;
+    bool serviceChosen;
+    int quoteSerial;
+
     void CustomerHome()
     {
-        FrontBooking();
+        if (!serviceChosen)
+        {
+            service = "Ride";
+            var rides = CustomerVehicleTypes().Where(type => type != "Parcel").ToList();
+            if (rides.Count > 0 && !rides.Contains(vehicle)) vehicle = rides[0];
+            serviceChosen = true;
+            quoteMore = true;
+        }
+        DrawBooking();
     }
+
+    void DrawBooking()
+    {
+        if (pickup == null && KnownDevicePoint() is { } here) pickup = here;
+        if (destination == null && savedPlaces["recent"] is JsonArray { Count: > 0 } recent && recent[0] is JsonObject last)
+        {
+            bool same = pickup != null && last.Str("name") == pickup.Str("name")
+                && Math.Abs(last.Num("lat") - pickup.Num("lat")) < 0.0002
+                && Math.Abs(last.Num("lng") - pickup.Num("lng")) < 0.0002;
+            if (!same) destination = last.DeepClone();
+        }
+        if (QuoteStillFits())
+        {
+            ShowQuote();
+            return;
+        }
+        if (quoting) return;
+        if (pickup != null && destination != null)
+        {
+            BookingPreview();
+            _ = Run(RequestOffer);
+            return;
+        }
+        BookingPreview();
+    }
+
+    bool QuoteStillFits()
+    {
+        if (estimate == null || pickup == null || destination == null) return false;
+        string kind = service == "Parcel" ? "Parcel" : "Ride";
+        if (!string.Equals(estimate.Str("serviceType"), kind, StringComparison.OrdinalIgnoreCase)) return false;
+        if (!string.Equals(estimate.Str("vehicleType"), vehicle, StringComparison.OrdinalIgnoreCase)) return false;
+        return SamePoint(pickup, estimate.Str("pickup"), estimate.Num("pickLat"), estimate.Num("pickLng"))
+            && SamePoint(destination, estimate.Str("destination"), estimate.Num("dropLat"), estimate.Num("dropLng"));
+    }
+
+    static bool SamePoint(JsonNode point, string name, double lat, double lng) =>
+        point.Str("name") == name && Math.Abs(point.Num("lat") - lat) < 0.0002 && Math.Abs(point.Num("lng") - lng) < 0.0002;
 
     async Task RequestOffer()
     {
-        if(pickup==null || destination==null)throw new InvalidOperationException(L("Select a pickup and destination first.","پہلے پک اپ اور منزل منتخب کریں۔"));
-        if(otherPassenger && service=="Ride" && (passengerName.Trim().Length==0 || passengerPhone.Trim().Length==0))
-            throw new InvalidOperationException(L("Enter the passenger’s name and mobile number.","مسافر کا نام اور موبائل نمبر درج کریں۔"));
-        string promo = service=="Ride" && bookingPromo.Trim().Length>0 ? bookingPromo.Trim() : "";
-        async Task<JsonNode> QuoteOne(string type, string kind)
+        if (pickup == null || destination == null) throw new InvalidOperationException(L("Select a pickup and destination first.", "پہلے پک اپ اور منزل منتخب کریں۔"));
+        if (otherPassenger && service == "Ride" && (passengerName.Trim().Length == 0 || passengerPhone.Trim().Length == 0))
+            throw new InvalidOperationException(L("Enter the passenger’s name and mobile number.", "مسافر کا نام اور موبائل نمبر درج کریں۔"));
+        int serial = ++quoteSerial;
+        quoting = true;
+        try
         {
-            return await api.Call("customer/quotes", new { pickup, destination, vehicleType = type, serviceType = kind, promoCode = promo.Length==0 ? null : promo });
-        }
-        string selected = service=="Parcel" ? "Bike" : vehicle;
-        estimate = await QuoteOne(selected, service);
-        classEstimates.Clear();
-        classEstimates[service=="Parcel" ? "Parcel" : selected] = estimate;
-        quotedPromo = promo;
-        if (service=="Ride")
-        {
-            var others = CustomerVehicleTypes().Where(type => type != "Parcel" && type != selected).ToArray();
+            string promo = service == "Ride" && bookingPromo.Trim().Length > 0 ? bookingPromo.Trim() : "";
+            async Task<JsonNode> QuoteOne(string type, string kind) =>
+                await api.Call("customer/quotes", new { pickup, destination, vehicleType = type, serviceType = kind, promoCode = promo.Length == 0 ? null : promo });
+            string selected = service == "Parcel" ? (vehicle is "Bike" or "Rickshaw" ? vehicle : "Bike") : vehicle;
+            var next = await QuoteOne(selected, service);
+            if (serial != quoteSerial) return;
+            estimate = next;
+            classEstimates.Clear();
+            classEstimates[service == "Parcel" ? "Parcel" : selected] = estimate;
+            if (service == "Parcel") classEstimates[selected] = estimate;
+            quotedPromo = promo;
+            offeredFarePaisa = null;
+            billingCompanyId = null;
+            if (!FeatureOn("Company")) companies = new JsonArray();
+            bookingKey = Guid.NewGuid().ToString();
+            ShowQuote();
+            var others = service == "Ride"
+                ? CustomerVehicleTypes().Where(type => type != "Parcel" && type != selected).ToArray()
+                : service == "Parcel" ? new[] { "Bike", "Rickshaw" }.Where(type => type != selected).ToArray() : [];
             var found = new System.Collections.Concurrent.ConcurrentDictionary<string, JsonNode>();
             await Task.WhenAll(others.Select(async type =>
             {
-                try { found[type] = await QuoteOne(type, "Ride"); }
+                try { found[type] = await QuoteOne(type, service == "Parcel" ? "Parcel" : "Ride"); }
                 catch (HttpRequestException) { }
             }));
+            try { await RefreshWallet(); } catch (Exception) { }
+            try
+            {
+                if (FeatureOn("Company")) companies = await api.Call("customer/companies");
+            }
+            catch (HttpRequestException) { }
+            if (serial != quoteSerial || screen != "quote") return;
             foreach (var pair in found) classEstimates[pair.Key] = pair.Value;
+            bool typingParcel = service == "Parcel" && (parcelName.Length > 0 || parcelPhone.Length > 0 || parcelDescription.Length > 0);
+            if (!typingParcel) ShowQuote();
         }
-        offeredFarePaisa=null;
-        await RefreshWallet();
-        await LoadAvailability();
-        companies=FeatureOn("Company")?await api.Call("customer/companies"):new JsonArray();billingCompanyId=null;
-        bookingKey=Guid.NewGuid().ToString();
-        ShowQuote();
+        finally
+        {
+            if (serial == quoteSerial) quoting = false;
+        }
     }
 
     async Task RefreshWallet()

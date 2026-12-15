@@ -389,12 +389,12 @@ public partial class Home
             return;
         }
         TripProgress(id, state);
+        if (ChoosingRider(ride) && screen == "home" && riderResponses != null)
+            ShowRiderResponses(ride, riderResponses);
         if (!Partner && state == "Searching" && quote.Num("offerStepPaisa") > 0 && quote["fareDetails"] != null)
             PendingFare(ride);
         if(ride.Str("passengerName").Length>0)Card(Stat(L("Passenger","مسافر"),ride.Str("passengerName")));
-        if (ChoosingRider(ride) && screen == "home" && riderResponses != null)
-            ShowRiderResponses(ride, riderResponses);
-        else
+        if (!(ChoosingRider(ride) && screen == "home" && riderResponses != null))
         {
             if (ChoosingRider(ride)) Link(L("View rider responses", "رائیڈرز کے جواب دیکھیں"), "", () => Dashboard());
             if (!Partner && CustomerSelects(ride) && state == "NoRiderFound") SearchEnded(ride);
@@ -1159,7 +1159,7 @@ public partial class Home
         api.Clear();
         ClearParcel();
         phone = note = fingerprint = bookingPromo = "";
-        vehicle="Bike";service="Ride";nearby=null;ClearParcel();
+        vehicle="Bike";service="Ride";serviceChosen=false;nearby=null;ClearParcel();
         profile = trip = pickup = destination = estimate = null;
         enteredPin = pinTrip = photoKey = null;
         portrait = null;

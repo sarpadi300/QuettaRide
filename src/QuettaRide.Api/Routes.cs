@@ -149,22 +149,128 @@ public sealed class GoogleMaps(IHttpClientFactory http,IConfiguration config): I
     public async Task<List<Place>> Search(string query, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var local=LocalMaps.Match(query);
+        if (PlaceQuery.Coordinates(query) is { } pin) return [pin];
+        var local = LocalMaps.Match(query);
+        if (string.IsNullOrWhiteSpace(query) || string.IsNullOrWhiteSpace(config["Maps:ServerKey"])) return local;
+        List<Place> live;
         try
         {
-            if (string.IsNullOrWhiteSpace(query)) return local;
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            limit.CancelAfter(TimeSpan.FromSeconds(2));
-            var bias = new { circle = new { center = new { latitude = 30.1943, longitude = 67.0 }, radius = 25000 } };
-            var data=await Query("https://places.googleapis.com/v1/places:searchText",new{textQuery=query+" Quetta",locationBias=bias,regionCode="PK",maxResultCount=8},"places.displayName,places.location,places.formattedAddress",limit.Token);
-            if(data is { } found && found.TryGetProperty("places",out var places))
-                foreach(var x in places.EnumerateArray())
-                {
-                    var place=new Place(x.GetProperty("displayName").GetProperty("text").GetString()!,x.GetProperty("location").GetProperty("latitude").GetDouble(),x.GetProperty("location").GetProperty("longitude").GetDouble(),x.TryGetProperty("formattedAddress",out var address)?address.GetString():null);
-                    if(!local.Any(item=>item.Name==place.Name)) local.Add(place);
-                }
+            limit.CancelAfter(TimeSpan.FromSeconds(6));
+            live = await LivePlaces(query.Trim(), limit.Token);
         }
-        catch (Exception) when (!cancellationToken.IsCancellationRequested) { }
-        return local.Take(8).ToList();
+        catch (Exception) when (!cancellationToken.IsCancellationRequested) { live = []; }
+        if (live.Count == 0) return local;
+        var merged = new List<Place>(12);
+        foreach (var place in live)
+            if (merged.Count < 8 && !merged.Exists(item => SamePlace(item, place))) merged.Add(place);
+        foreach (var place in local)
+            if (merged.Count < 12 && !merged.Exists(item => SamePlace(item, place))) merged.Add(place);
+        return merged;
     }
+
+    async Task<List<Place>> LivePlaces(string query, CancellationToken cancellationToken)
+    {
+        var text = query.Contains("quetta", StringComparison.OrdinalIgnoreCase) || query.Contains("کوئٹہ", StringComparison.Ordinal) ? query : query + " Quetta";
+        var bias = new { circle = new { center = new { latitude = 30.1798, longitude = 66.9750 }, radius = 50000.0 } };
+        var data = await Query("https://places.googleapis.com/v1/places:searchText",
+            new { textQuery = text, locationBias = bias, regionCode = "PK", languageCode = "en", maxResultCount = 8 },
+            "places.displayName,places.location,places.formattedAddress", cancellationToken);
+        var found = ReadSearchText(data);
+        if (found.Count > 0) return found;
+        found = await LegacyAutocomplete(query, cancellationToken);
+        return found.Count > 0 ? found : await LegacyGeocode(text, cancellationToken);
+    }
+
+    static List<Place> ReadSearchText(JsonElement? data)
+    {
+        var found = new List<Place>();
+        if (data is not { } payload || !payload.TryGetProperty("places", out var places)) return found;
+        foreach (var row in places.EnumerateArray())
+        {
+            if (!row.TryGetProperty("displayName", out var display) || !display.TryGetProperty("text", out var title)) continue;
+            if (!row.TryGetProperty("location", out var location)) continue;
+            var name = title.GetString();
+            if (string.IsNullOrWhiteSpace(name)) continue;
+            double lat = location.GetProperty("latitude").GetDouble();
+            double lng = location.GetProperty("longitude").GetDouble();
+            if (!NearQuetta(lat, lng)) continue;
+            string? area = row.TryGetProperty("formattedAddress", out var address) ? address.GetString() : null;
+            found.Add(new Place(name, lat, lng, area));
+        }
+        return found;
+    }
+
+    async Task<List<Place>> LegacyAutocomplete(string query, CancellationToken cancellationToken)
+    {
+        var key = config["Maps:ServerKey"];
+        if (string.IsNullOrWhiteSpace(key)) return [];
+        var url = "https://maps.googleapis.com/maps/api/place/autocomplete/json?input=" + Uri.EscapeDataString(query)
+            + "&components=country:pk&location=30.1798,66.9750&radius=50000&language=en&key=" + Uri.EscapeDataString(key);
+        var data = await Get(url, cancellationToken);
+        if (data is not { } payload || !payload.TryGetProperty("predictions", out var rows)) return [];
+        var ids = rows.EnumerateArray()
+            .Select(row => row.TryGetProperty("place_id", out var id) ? id.GetString() : null)
+            .Where(id => !string.IsNullOrWhiteSpace(id))
+            .Take(6)
+            .ToArray();
+        var loaded = await Task.WhenAll(ids.Select(id => LegacyDetails(id!, key, cancellationToken)));
+        return loaded.Where(place => place != null).Cast<Place>().ToList();
+    }
+
+    async Task<Place?> LegacyDetails(string id, string key, CancellationToken cancellationToken)
+    {
+        var url = "https://maps.googleapis.com/maps/api/place/details/json?place_id=" + Uri.EscapeDataString(id)
+            + "&fields=name,geometry,formatted_address&key=" + Uri.EscapeDataString(key);
+        var data = await Get(url, cancellationToken);
+        if (data is not { } payload || !payload.TryGetProperty("result", out var result)) return null;
+        if (!result.TryGetProperty("geometry", out var geometry) || !geometry.TryGetProperty("location", out var location)) return null;
+        var name = result.TryGetProperty("name", out var title) ? title.GetString() : null;
+        if (string.IsNullOrWhiteSpace(name)) return null;
+        double lat = location.GetProperty("lat").GetDouble();
+        double lng = location.GetProperty("lng").GetDouble();
+        if (!NearQuetta(lat, lng)) return null;
+        string? area = result.TryGetProperty("formatted_address", out var address) ? address.GetString() : null;
+        return new Place(name, lat, lng, area);
+    }
+
+    async Task<List<Place>> LegacyGeocode(string query, CancellationToken cancellationToken)
+    {
+        var key = config["Maps:ServerKey"];
+        if (string.IsNullOrWhiteSpace(key)) return [];
+        var url = "https://maps.googleapis.com/maps/api/geocode/json?address=" + Uri.EscapeDataString(query)
+            + "&components=country:PK&bounds=29.70,66.70|30.60,67.40&key=" + Uri.EscapeDataString(key);
+        var data = await Get(url, cancellationToken);
+        if (data is not { } payload || !payload.TryGetProperty("results", out var rows)) return [];
+        var found = new List<Place>();
+        foreach (var row in rows.EnumerateArray().Take(5))
+        {
+            if (!row.TryGetProperty("geometry", out var geometry) || !geometry.TryGetProperty("location", out var location)) continue;
+            var name = row.TryGetProperty("formatted_address", out var address) ? address.GetString() : null;
+            if (string.IsNullOrWhiteSpace(name)) continue;
+            double lat = location.GetProperty("lat").GetDouble();
+            double lng = location.GetProperty("lng").GetDouble();
+            if (!NearQuetta(lat, lng)) continue;
+            found.Add(new Place(name, lat, lng, name));
+        }
+        return found;
+    }
+
+    async Task<JsonElement?> Get(string url, CancellationToken cancellationToken)
+    {
+        using var response = await http.CreateClient("providers").GetAsync(url, cancellationToken);
+        if (!response.IsSuccessStatusCode) return null;
+        return await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken);
+    }
+
+    static bool NearQuetta(double lat, double lng)
+    {
+        double north = (lat - 30.1798) * 111;
+        double east = (lng - 66.9750) * 96;
+        return north * north + east * east <= 80 * 80;
+    }
+
+    static bool SamePlace(Place left, Place right) =>
+        string.Equals(left.Name, right.Name, StringComparison.OrdinalIgnoreCase)
+        || (Math.Abs(left.Lat - right.Lat) < 0.0008 && Math.Abs(left.Lng - right.Lng) < 0.0008);
 }

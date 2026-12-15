@@ -47,7 +47,7 @@
                     FontSize="14" TextTransform="None" Clicked="SwitchLanguage"/>
         </Grid>
         <ScrollView x:Name="PageScroll" Grid.Row="1" Orientation="Vertical" VerticalScrollBarVisibility="Default">
-            <VerticalStackLayout x:Name="Body" Padding="18,22,18,28" Spacing="14" MaximumWidthRequest="650"
+            <VerticalStackLayout x:Name="Body" Padding="18,16,18,88" Spacing="14" MaximumWidthRequest="650"
                                  HorizontalOptions="Fill"/>
         </ScrollView>
         <Grid x:Name="Stage" Grid.RowSpan="4" IsVisible="False" />
