@@ -86,8 +86,10 @@ public static partial class SiteDesk
 
 public static partial class AdminEndpoints
 {
+    // Seeded development and device-test riders stay editable until the office sets Review to Approved.
     internal static bool OfficeLocked(Rider rider) =>
-        rider.Approved || rider.Review is "Approved" or "Suspended" or "Blocked" or "Closed";
+        rider.Review is "Approved" or "Suspended" or "Blocked" or "Closed"
+        || (rider.Approved && rider.Review is not ("Approved (development)" or "Testing"));
 
     static string RevealCustomer(HttpContext ctx, string? value)
     {
