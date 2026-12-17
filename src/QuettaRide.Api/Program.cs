@@ -147,7 +147,8 @@ api.MapGet("/info",async(RideDb db)=>{
     var rates=await ServicePricing.Catalog(cfg,db);
     var channels=await db.Set<RideChannels>().FindAsync(1)??new RideChannels();
     var commission=await ManualPayments.Settings(db);
-    return new{manualRidePayments=commission.Mode!="Legacy",manualRideMethods=ManualPayments.RideMethods(commission),supportWhatsApp=channels.WhatsApp,paymentChannels=new{channels.JazzCash,channels.Easypaisa,channels.Bank},development=demo,features=switches,vehicleRates=rates.Where(rate=>switches.GetValueOrDefault(rate.VehicleType,true)).ToArray(),counterSteps=Rides.CounterRupees(prefs?.CounterSteps),parcelCapRupees=prefs?.ParcelCapRupees is >=1000 and <=100000?prefs.ParcelCapRupees:10000,serverTime=DateTime.UtcNow,supportPhone=prefs?.SupportPhone??cfg["Support:Phone"],supportHours=prefs?.SupportHours??cfg["Support:Hours"]};
+    var notices=SiteDesk.Notes().Where(n=>n.Live && n.Text.Length>0).OrderByDescending(n=>n.At).Take(3).Select(n=>new{n.Id,n.Text,n.At}).ToArray();
+    return new{manualRidePayments=commission.Mode!="Legacy",manualRideMethods=ManualPayments.RideMethods(commission),supportWhatsApp=channels.WhatsApp,paymentChannels=new{channels.JazzCash,channels.Easypaisa,channels.Bank},development=demo,features=switches,vehicleRates=rates.Where(rate=>switches.GetValueOrDefault(rate.VehicleType,true)).ToArray(),counterSteps=Rides.CounterRupees(prefs?.CounterSteps),parcelCapRupees=prefs?.ParcelCapRupees is >=1000 and <=100000?prefs.ParcelCapRupees:10000,serverTime=DateTime.UtcNow,supportPhone=prefs?.SupportPhone??cfg["Support:Phone"],supportHours=prefs?.SupportHours??cfg["Support:Hours"],notices};
 });
 api.MapPost("/auth/request",(PhoneRequest r,Accounts a)=>a.Request(r)).RequireRateLimiting("phone");
 api.MapPost("/auth/verify",(CodeRequest r,Accounts a)=>a.Verify(r)).RequireRateLimiting("phone");

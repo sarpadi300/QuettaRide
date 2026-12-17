@@ -38,7 +38,7 @@ public sealed class SitePage
     public bool Home { get; set; }
 }
 
-public static class SiteDesk
+public static partial class SiteDesk
 {
     static readonly JsonSerializerOptions Json = new() { WriteIndented = true, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
     public static string Folder { get; set; } = "";
@@ -184,6 +184,7 @@ public static class SiteDesk
             .steps span{background:rgba(255,255,255,.9);border-radius:999px;padding:.45rem .8rem;font-weight:700}
             .steps i{display:inline-grid;place-items:center;width:1.4rem;height:1.4rem;border-radius:50%;background:#1f8a4d;color:#fff;font-style:normal;margin-right:.3rem}
             article.page{width:min(820px,92vw);margin:1rem auto;background:rgba(255,255,255,.94);border-radius:1rem;padding:1.1rem 1.2rem}
+            article.page img{max-width:100%;height:auto} article.page table{width:100%;border-collapse:collapse} article.page td,article.page th{border:1px solid #d7e2ea;padding:.35rem .5rem} article.page [dir=rtl]{text-align:right}
             footer{background:#14724a;color:#fff;padding:.8rem 5vw;display:flex;justify-content:space-between;gap:1rem;flex-wrap:wrap;align-items:center}
             footer a{color:#fff}
             .apps{display:flex;gap:.7rem}
@@ -269,6 +270,9 @@ public static partial class AdminEndpoints
         admin.MapGet("/rider-files", RiderFiles);
         admin.MapPost("/rider-files", SaveRiderFile);
         admin.MapPost("/rider-files/required", (Delegate)SaveRequiredFields);
+        admin.MapPost("/rider-files/documents", SaveDocumentRules);
+        admin.MapGet("/notices", NoticePage);
+        admin.MapPost("/notices", SaveNotice);
         admin.MapGet("/rider-files/{id}/agreement", RiderAgreement);
         admin.MapPost("/riders/{id:guid}/remove", RemoveRider);
         admin.MapPost("/standing", SetStanding);
@@ -314,13 +318,16 @@ public static partial class AdminEndpoints
               const token=document.querySelector('form.composer-form [name=__RequestVerificationToken]');
               tinymce.init({
                 selector:'textarea.rich',
-                height: 300,
-                min_height: 240,
                 license_key:'gpl',
                 menubar:'file edit view insert format tools table',
-                plugins:'advlist autolink lists link image media table code fullscreen preview searchreplace visualblocks wordcount',
-                toolbar:'bold italic underline | bullist numlist | link image | undo redo',
+                plugins:'advlist autolink lists link image media table code fullscreen preview searchreplace visualblocks wordcount directionality',
+                toolbar:'blocks fontsize | bold italic underline strikethrough | forecolor backcolor | alignleft aligncenter alignright alignjustify | bullist numlist | ltr rtl | link image table | removeformat undo redo',
                 toolbar_mode:'wrap',
+                height:460,
+                min_height:320,
+                font_size_formats:'12px 14px 16px 18px 24px 32px',
+                content_style:'body{font-family:Segoe UI,Noto Nastaliq Urdu,sans-serif;font-size:16px;line-height:1.5}',
+                paste_preprocess:function(editor,args){ args.content=(args.content||'').replace(/<\/?o:p>/gi,'').replace(/\s*mso-[^:;\"']+:[^;\"']+;?/gi,'').replace(/<!--[\s\S]*?-->/g,''); },
                 statusbar:true,
                 elementpath:false,
                 promotion:false,
@@ -458,7 +465,7 @@ public static partial class AdminEndpoints
         page.Slug = slug;
         page.Title = form["title"].ToString().Trim();
         if (page.Title.Length == 0) page.Title = slug;
-        page.Body = form["body"].ToString();
+        page.Body = CleanHtml(form["body"].ToString());
         page.Parent = form["parent"].ToString().Trim();
         if (page.Parent == page.Slug || book.Pages.All(p => p.Slug != page.Parent)) page.Parent = "";
         page.OnMenu = form.ContainsKey("menu");
@@ -533,6 +540,7 @@ public static partial class AdminEndpoints
             "<div class=table-scroll><table class='desk-table file-table'><thead><tr><th>S.No</th><th>Rider name and phone</th><th>Father name</th><th>CNIC</th><th>Service and delivery</th><th>File completion</th><th>Actions</th></tr></thead><tbody>" + rows + "</tbody></table></div>";
         var filter = "<div class=desk-tools><nav class=file-tabs>" + tabs + "</nav><label>Search<span><input id=filefind type=search placeholder='Name, mobile, CNIC' oninput=\"var q=this.value.toLowerCase();document.querySelectorAll('.file-table tbody tr').forEach(r=>r.hidden=!r.dataset.find.includes(q))\"></span></label><a class='action tone-teal' href='/admin/riders.pdf'>Export PDF</a></div>";
         var body = new StringBuilder();
+        body.Append(DocumentRulesPanel(ctx, af, id is Guid open ? "/admin/rider-files?id=" + open : "/admin/rider-files"));
         body.Append(cards).Append(filter).Append(table);
         if (id is Guid riderId && riders.FirstOrDefault(a => a.Id == riderId) is { } chosen)
         {
@@ -578,10 +586,11 @@ public static partial class AdminEndpoints
                 Optional("signed", "Typed signature", file.SignedName) +
                 Optional("password", "New password", "", "password") + Optional("confirm", "Confirm password", "", "password") +
                 "</div>" + Check("delivery", "Also does delivery", file.AlsoDelivery) + Check("agreed", "Agreed to the terms", file.Agreed);
+            body.Append(Panel("Mandatory field rules",
+                Form("/admin/rider-files/required", Token(ctx, af), Hidden("id", riderId) + "<p class=note-box>Tick a field to make it mandatory. An empty mandatory field stays red.</p><div class=req-grid>" + ticks + "</div>", "Save mandatory fields")));
             body.Append(Panel(chosen.Name + " · rider file",
-                "<h3>Uploaded files</h3><p class=field-hint>A missing file is marked in red until the rider or the office uploads it.</p>" + uploads +
-                Form("/admin/rider-files/required", Token(ctx, af), Hidden("id", riderId) + "<p class=field-hint>Tick a field to make it mandatory. An empty mandatory field stays red.</p><div class=req-grid>" + ticks + "</div>", "Save mandatory fields") +
-                "<p class=field-hint>Leave the password blank to keep the current one. A rider signs in with this password. There is no SMS code.</p>" +
+                "<h3>Uploaded files</h3><p class=note-box>A missing file is marked until the rider or the office uploads it. App upload can be turned off in the document rules above.</p>" + uploads +
+                "<p class=note-box>Leave the password blank to keep the current one. A rider signs in with this password. There is no SMS code.</p>" +
                 Form("/admin/rider-files", Token(ctx, af), fields, "Save rider file") +
                 $"<p><a class=action href='/admin/rider-files/{riderId}/agreement'>Download agreement PDF</a></p>"));
         }
@@ -740,9 +749,11 @@ public static partial class AdminEndpoints
             SiteDesk.Riders().TryGetValue(user.Id().ToString(), out var file);
             return Results.Ok(file ?? new RiderFile());
         }).RequireAuthorization("Partner");
-        api.MapPost("/partner/dossier", async (RiderFile input, ClaimsPrincipal user) =>
+        api.MapPost("/partner/dossier", async (RiderFile input, ClaimsPrincipal user, RideDb db) =>
         {
             if (!user.IsInRole("Partner")) throw new RuleError("Riders only.", 403);
+            var rider = await db.Set<Rider>().SingleOrDefaultAsync(x => x.AccountId == user.Id());
+            if (rider != null && AdminEndpoints.OfficeLocked(rider)) throw new RuleError("This account is approved. Only the office can change it.", 403);
             var files = SiteDesk.Riders();
             files[user.Id().ToString()] = input;
             SiteDesk.SaveRiders(files);

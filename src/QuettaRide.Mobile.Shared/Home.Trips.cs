@@ -990,17 +990,20 @@ public partial class Home
     {
         if (Partner) { await PartnerHub(); return; }
         profile = await api.Call("me");
+        bool officeLocked = Partner && (profile["approved"]?.GetValue<bool>() == true || profile.Str("review") is "Approved" or "Suspended" or "Blocked" or "Closed");
         var cases = (await api.Call("support")).AsArray();
         Start("profile", L("Account & help", "اکاؤنٹ اور مدد"));
         Card(Stat(L("Verified mobile number", "تصدیق شدہ موبائل نمبر"), profile.Str("phone")));
         SoundPreference();
         Link(L("Wallet", "والیٹ"), L("Balance, transfers and payouts", "رقم، منتقلی اور ادائیگیاں"), WalletHome);
         Section(L("Profile", "پروفائل"));
-        var name = Field(L("Name", "نام"), profile.Str("name"));
-        name.MaxLength = 80;
+        if (officeLocked)
+            Body.Add(Caption(L("This account is approved. Only the office can change it.", "یہ اکاؤنٹ منظور ہے۔ صرف دفتر اسے بدل سکتا ہے۔")));
+        var name = officeLocked ? null : Field(L("Name", "نام"), profile.Str("name"));
+        if (name != null) name.MaxLength = 80;
         var profileVehicle = profile.Str("vehicleType");
         if(string.IsNullOrEmpty(profileVehicle))profileVehicle="Bike";
-        if(Partner)
+        if(Partner && !officeLocked)
         {
             Button? vehicleChoice=null;
             vehicleChoice=ActionButton(VehicleName(profileVehicle),async ()=>
@@ -1011,7 +1014,7 @@ public partial class Home
             Section(L("Registered vehicle","رجسٹرڈ گاڑی"));
             Body.Add(vehicleChoice);
         }
-        var plate = Partner ? Field(L("Vehicle registration", "گاڑی کا رجسٹریشن نمبر"), profile.Str("plate")) : null;
+        var plate = Partner && !officeLocked ? Field(L("Vehicle registration", "گاڑی کا رجسٹریشن نمبر"), profile.Str("plate")) : null;
         if (plate != null) plate.MaxLength = 24;
         Entry? father = null, address = null, phone2 = null, cnic = null, licence = null, licenceFrom = null, licenceTo = null, licenceBy = null, home = null, signed = null;
         Switch? alsoDelivery = null, agreed = null;
@@ -1108,6 +1111,16 @@ public partial class Home
 
     async Task SubmitDocument(string kind)
     {
+        if (profile["approved"]?.GetValue<bool>() == true || profile.Str("review") is "Approved" or "Suspended" or "Blocked" or "Closed")
+            throw new Exception(L("This account is approved. Only the office can change documents.", "یہ اکاؤنٹ منظور ہے۔ دستاویز صرف دفتر بدل سکتا ہے۔"));
+        try
+        {
+            var rules = (await api.Call("partner/document-rules")).AsArray();
+            var rule = rules.OfType<JsonNode>().FirstOrDefault(item => item.Str("kind") == kind);
+            if (rule != null && rule["appUpload"]?.GetValue<bool>() == false)
+                throw new Exception(L("Bring the original to the Quetta Ride office.", "اصل دستاویز کوئٹہ رائیڈ دفتر میں لائیں۔"));
+        }
+        catch (Exception ex) when (ex is not HttpRequestException) { throw; }
         var file = await FilePicker.PickAsync(new PickOptions { FileTypes = FilePickerFileType.Images });
         if (file == null) return;
         await using var stream = await file.OpenReadAsync();

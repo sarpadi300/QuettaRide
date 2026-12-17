@@ -249,7 +249,9 @@ def check(admin, restart):
     changing,_=begin(buyer,far)
     prior=invitation(1,far)
     answer(1,prior)
-    j.api("me",{"name":"Ranked test car","plate":"QA-CAR","vehicleType":"Car"},riders[1])
+    page = admin.page("/admin/riders?q=Demo%20Rider%20B")
+    rider_id = Forms(page).fields("/admin/review")["id"]
+    admin.page("/admin/people/riders/"+rider_id+"/desk", {"name":"Ranked test car","plate":"QA-CAR","vehicle":"Car","rank":"Bronze"}, 302)
     assert listed(changing)["offers"]==[]
     select(changing,prior,ok=(409,))
     cancel(changing,buyer)

@@ -22,7 +22,7 @@ public static partial class AdminEndpoints
                   select new{t.Id,t.State,t.Created,t.RiderId,j.Pickup,j.Destination,j.Fare,j.VehicleType,Customer=a.Name,CustomerId=a.Id,CustomerPhone=a.Phone,RiderName=rider==null?"":rider.Name,RiderPhone=rider==null?"":rider.Phone};
         var scope=ctx.Request.Path.Value!.Split('/').Last();
         var filtered=query.AsQueryable();
-        if(scope=="live")filtered=filtered.Where(x=>x.State=="Assigned" || x.State=="Arrived" || x.State=="InProgress");
+        if(scope=="live")filtered=filtered.Where(x=>x.State=="Searching" || x.State=="Assigned" || x.State=="Arrived" || x.State=="InProgress");
         if(scope=="requests")filtered=filtered.Where(x=>x.State=="Searching");
         if(scope=="completed")filtered=filtered.Where(x=>x.State=="Completed");
         if(scope=="cancelled")filtered=filtered.Where(x=>x.State=="Cancelled" || x.State=="NoRiderFound");
@@ -40,7 +40,7 @@ public static partial class AdminEndpoints
         var list=rows.Count==0
             ? Empty(search==""?"No bookings yet":"No matching bookings",search==""?"Bookings appear here when customers request a ride.":"Try a different customer, route or status.")
             : "<div class=table-scroll role=region aria-label=Bookings tabindex=0><table><caption class=sr-only>Bookings, newest first</caption><thead><tr><th scope=col>Route</th><th scope=col>Customer</th><th scope=col>Rider</th><th scope=col>Status</th><th scope=col>Fare</th><th scope=col>Quetta time</th></tr></thead><tbody>"+
-              string.Concat(rows.Take(40).Select(x=>$"<tr><td><a class=route href='/admin/trip/{x.Id}'><span>{E(x.Pickup)}</span><span>{E(x.Destination)}</span></a></td><td><a href='/admin/people/customers/{x.CustomerId}' data-peek data-kind=Customer data-name='{E(x.Customer)}' data-phone='{E(x.CustomerPhone)}' data-status='{E(x.State)}' data-code='#{x.CustomerId.ToString()[..8].ToUpperInvariant()}' data-extra='{E(x.VehicleType)} · {Rules.Pkr(x.Fare)}'>{E(x.Customer)}</a></td><td>{(x.RiderId==null?"Unassigned":$"<a href='/admin/people/riders/{x.RiderId}' data-peek data-kind=Rider data-name='{E(x.RiderName)}' data-phone='{E(x.RiderPhone)}' data-status='{E(x.State)}' data-code='#{x.RiderId.Value.ToString()[..8].ToUpperInvariant()}' data-extra='{E(x.VehicleType)}'>{E(string.IsNullOrEmpty(x.RiderName)?"Open rider":x.RiderName)}</a>")}</td><td>{Badge(x.State)}</td><td class=amount>{Rules.Pkr(x.Fare)}</td><td>{Time(x.Created)}</td></tr>"))+"</tbody></table></div>";
+              string.Concat(rows.Take(40).Select(x=>$"<tr><td><a class=route href='/admin/trip/{x.Id}'><span>{E(x.Pickup)}</span><span>{E(x.Destination)}</span></a></td><td><a href='/admin/people/customers/{x.CustomerId}' data-peek data-kind=Customer data-name='{E(x.Customer)}' data-phone='{E(x.CustomerPhone)}' data-status='{E(x.State)}' data-code='#{x.CustomerId.ToString()[..8].ToUpperInvariant()}' data-extra='{E(x.VehicleType)} · {Rules.Pkr(x.Fare)}'>{E(x.Customer)}</a></td><td>{(x.RiderId==null?"Unassigned":$"<a href='/admin/people/riders/{x.RiderId}' data-peek data-kind=Rider data-name='{E(x.RiderName)}' data-phone='{E(x.RiderPhone)}' data-status='{E(x.State)}' data-code='#{x.RiderId.Value.ToString()[..8].ToUpperInvariant()}' data-extra='{E(x.VehicleType)}'>{E(string.IsNullOrEmpty(x.RiderName)?"Open rider":x.RiderName)}</a>")}</td><td>{Badge(x.State)}</td><td class=amount>{Rules.Pkr(x.Fare)}</td><td>{Time(x.Created)}{(scope=="live"?$" <button type=button class='pill track' data-track='{x.Id}'>Track</button>":"")}</td></tr>"))+"</tbody></table></div>";
         var peek="""
             <aside id=peek hidden><button type=button class=peek-x aria-label=Close>×</button><p class=peek-k></p><div class=peek-who><div class=peek-avatar></div><div><h2></h2><p class=peek-code></p></div></div><dl></dl><p class=peek-links></p></aside>
             <script>
@@ -73,10 +73,53 @@ public static partial class AdminEndpoints
             })();
             </script>
             """;
-        return ConsolePage(ctx,"Ride operations","Monitor dispatch, view bookings, and click a customer or rider name to open details.",
+        var bookings="<section class=panel><div class=panel-head><h2>Bookings</h2><span class=count-pill>"+activeCount.ToString("N0")+"</span></div>"+
+            Search("Search bookings",search,"Customer, rider, route or status")+list+Pager(index,rows.Count>40,search)+"</section>";
+        var map=scope=="live"?"""
+            <section class=panel><h2>Quetta live map</h2><div id=live-map></div><p id=live-hud class=field-hint>Click Track on a ride. The pin follows the rider when a fresh GPS point is stored.</p></section>
+            <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
+            <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+            <script>
+            (function(){
+              if(!window.L) return;
+              var map=L.map('live-map').setView([30.194,67.009],12);
+              L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'© OpenStreetMap'}).addTo(map);
+              var pins=[], line=null, rows=[], focus=null;
+              function draw(id){
+                focus=id||focus;
+                pins.forEach(function(p){ map.removeLayer(p); }); pins=[];
+                if(line){ map.removeLayer(line); line=null; }
+                rows.forEach(function(r){
+                  var lat=r.lat||r.pickLat, lng=r.lng||r.pickLng;
+                  if(!isFinite(lat)||!isFinite(lng)) return;
+                  var pin=L.circleMarker([lat,lng],{radius:8,color:r.state==='Searching'?'#c2410c':'#047857',fillOpacity:.9}).addTo(map);
+                  pin.bindPopup('#'+r.code+' · '+r.state+'<br>'+(r.pickup||'')+' → '+(r.drop||''));
+                  pins.push(pin);
+                });
+                var ride=rows.find(function(r){ return String(r.id).toLowerCase()===String(focus||'').toLowerCase(); });
+                var hud=document.getElementById('live-hud');
+                if(!ride){ if(pins.length) map.fitBounds(L.featureGroup(pins).getBounds().pad(.2)); return; }
+                line=L.polyline([[ride.pickLat,ride.pickLng],[ride.lat||ride.pickLat,ride.lng||ride.pickLng],[ride.dropLat,ride.dropLng]],{color:'#1d4ed8',weight:4}).addTo(map);
+                map.fitBounds(line.getBounds().pad(.3));
+                if(hud) hud.textContent='#'+ride.code+' · '+(ride.rider||'Searching')+' · '+ride.vehicle+' · '+ride.state+(ride.seen?' · GPS '+ride.seen:'');
+              }
+              function load(){
+                fetch('/admin/dispatch/positions',{credentials:'same-origin'}).then(function(r){ return r.ok?r.json():[]; }).then(function(data){ rows=data||[]; draw(); }).catch(function(){});
+              }
+              document.addEventListener('click', function(e){
+                var b=e.target.closest('[data-track]');
+                if(!b) return;
+                e.preventDefault();
+                document.querySelectorAll('[data-track]').forEach(function(x){ var row=x.closest('tr'); if(row) row.classList.toggle('is-focus', x===b); });
+                draw(b.getAttribute('data-track'));
+              });
+              load(); setInterval(load, 8000);
+            })();
+            </script>
+            """:"";
+        return ConsolePage(ctx,"Ride operations","Monitor dispatch, view bookings, and click Track to follow a live ride.",
             "<p class=crumb>Operations / "+(scope=="dispatch"?"Dispatch board":E(scope))+"</p>"+stats+
-            "<section class=panel><div class=panel-head><h2>Bookings</h2><span class=count-pill>"+activeCount.ToString("N0")+"</span></div>"+
-            Search("Search bookings",search,"Customer, rider, route or status")+list+Pager(index,rows.Count>40,search)+"</section>"+peek);
+            (scope=="live"?"<div class=live-split>"+bookings+map+"</div>":bookings)+peek);
     }
 
     static async Task<IResult> TripPage(Guid id,HttpContext ctx,IAntiforgery af,RideDb db,Rides rides)
@@ -345,7 +388,7 @@ public static partial class AdminEndpoints
         var current=await db.Set<Policy>().OrderByDescending(p=>p.Created).FirstAsync();
         static string N(object n) => Convert.ToString(n,CultureInfo.InvariantCulture)??"";
         var fare=Panel("Fare policy","<a href='/admin/pricing'>Configure vehicle fares and preview estimates</a>");
-        var boundary=Panel("Service area",Form("/admin/area",token,Input("lat","Centre latitude","number",N(area.Lat),"min=-90 max=90 step=any")+
+        var boundary=Panel("Quetta service boundary","<div id=coverage-map></div><p class=field-hint>The circle follows the centre and radius. OpenStreetMap is used here so the server map key stays off this page.</p>"+Form("/admin/area",token,Input("lat","Centre latitude","number",N(area.Lat),"min=-90 max=90 step=any")+
             Input("lng","Centre longitude","number",N(area.Lng),"min=-180 max=180 step=any")+
             Input("radius","Radius (km)","number",N(area.RadiusKm),"max=100 step=any")+
             Check("enabled","Service area enabled",area.Enabled),"Save boundary"));
@@ -355,7 +398,28 @@ public static partial class AdminEndpoints
         var vehicleRates=await VehicleRatePanel(db,cfg,token);
         var notice=ServicePricing.Vehicles.Contains(saved)
             ? $"<p class=feedback role=status>{E(saved)} rates published. New quotes use these rates.</p>" : "";
-        return ConsolePage(ctx,"Fares and coverage","Set prices for new bookings and manage the Quetta service area.",notice+fare+vehicleRates+boundary+(ctx.User.IsInRole(StaffAccess.Owner)?staff:""));
+        var mapScript="""
+            <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
+            <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+            <script>
+            addEventListener('DOMContentLoaded',function(){
+              if(!window.L||!document.getElementById('coverage-map')) return;
+              var latEl=document.querySelector('[name=lat]'), lngEl=document.querySelector('[name=lng]'), kmEl=document.querySelector('[name=radius]');
+              var lat=parseFloat(latEl&&latEl.value)||30.194, lng=parseFloat(lngEl&&lngEl.value)||67.009, km=parseFloat(kmEl&&kmEl.value)||14;
+              var map=L.map('coverage-map').setView([lat,lng],12);
+              L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'© OpenStreetMap'}).addTo(map);
+              var circle=L.circle([lat,lng],{radius:km*1000,color:'#1d4ed8',fillColor:'#1d4ed8',fillOpacity:.15}).addTo(map);
+              map.fitBounds(circle.getBounds().pad(.2));
+              function sync(){
+                var a=parseFloat(latEl.value), b=parseFloat(lngEl.value), k=parseFloat(kmEl.value);
+                if(!isFinite(a)||!isFinite(b)||!isFinite(k)||k<=0) return;
+                circle.setLatLng([a,b]); circle.setRadius(k*1000); map.fitBounds(circle.getBounds().pad(.2));
+              }
+              [latEl,lngEl,kmEl].forEach(function(el){ if(el) el.addEventListener('input', sync); });
+            });
+            </script>
+            """;
+        return ConsolePage(ctx,"Fares and coverage","Set prices for new bookings and manage the Quetta service area.",notice+fare+"<div class=fare-split><div>"+vehicleRates+"</div><div>"+boundary+"</div></div>"+(ctx.User.IsInRole(StaffAccess.Owner)?staff:"")+mapScript);
     }
 
     static async Task<IResult> StaffPage(HttpContext ctx,IAntiforgery af,RideDb db,UserManager<IdentityUser> users,IConfiguration cfg,int? page)

@@ -38,29 +38,43 @@ public static partial class AdminEndpoints
         {
             metrics.Append($"<div class='metric {tone}'><dt><span class=metric-icon>{Icon(icon)}</span><span class=metric-label><a href='{url}'>{E(name)}</a></span></dt><dd>{count:N0}</dd></div>");
         }
+        if(Can("support"))
+            Metric("Open complaints",await db.Set<Ticket>().CountAsync(t=>t.Status=="Open"),"alerts","hot","/admin/support");
         if(Can("bookings"))
         {
             Metric("Searching for a rider",await db.Set<Trip>().CountAsync(t=>t.State=="Searching"),"dispatch","amber","/admin/dispatch?q=Searching");
             var midnight = DateTime.UtcNow.AddHours(5).Date.AddHours(-5);
             Metric("Bookings today",await db.Set<Trip>().CountAsync(t=>t.Created>=midnight),"clock","mint","/admin/dispatch");
         }
-        if(Can("support"))
-            Metric("Open support cases",await db.Set<Ticket>().CountAsync(t=>t.Status=="Open"),"support","blue","/admin/support");
         if(Can("features"))
             Metric("Services paused",await db.Set<ServiceSwitch>().CountAsync(x=>!x.Enabled),"settings","amber","/admin/features?state=off");
         var body = new StringBuilder();
+        string complaintPanel = "";
         if(Can("support"))
         {
-            var safety = await (from i in db.Set<IncidentDetail>() join t in db.Set<Ticket>() on i.TicketId equals t.Id where t.Status=="Open" select i.TicketId).CountAsync();
-            if(safety>0)
-                body.Append($"<a class=safety-alert href='/admin/support'><strong>{safety} safety report{(safety==1?"":"s")}</strong><span>Open now. A complaint or incident is waiting.</span></a>");
+            var openTickets=await (from t in db.Set<Ticket>().AsNoTracking()
+                                   join a in db.Set<Account>().AsNoTracking() on t.AccountId equals a.Id
+                                   where t.Status=="Open"
+                                   orderby t.Created descending
+                                   select new{t.Id,t.Message,t.Created,t.TripId,a.Name,a.Role}).Take(8).ToListAsync();
+            int openCount=await db.Set<Ticket>().CountAsync(t=>t.Status=="Open");
+            if(openCount>0)
+                body.Append($"<a class=safety-alert href='/admin/support'><strong>{openCount} open complaint{(openCount==1?"":"s")}</strong><span>Review them before other work. A customer or rider is waiting.</span></a>");
+            var complaintRows=openTickets.Count==0
+                ? "<p class=field-hint>No open complaints.</p>"
+                : "<div class=table-scroll><table class=desk-table><thead><tr><th>From</th><th>Complaint</th><th>When</th><th></th></tr></thead><tbody>"+
+                  string.Concat(openTickets.Select(t=>$"<tr><td>{E(t.Name)}<small>{E(t.Role)}</small></td><td>{E(t.Message.Length>140?t.Message[..140]:t.Message)}</td><td>{Time(t.Created)}</td><td><a class='pill edit' href='/admin/support'>Review</a></td></tr>"))+
+                  "</tbody></table></div>";
+            complaintPanel = Panel("Priority complaints", complaintRows+"<p><a href='/admin/support'>Open the complaints desk</a></p>");
         }
         body.Append("<div class=stat-board>");
         body.Append(await DeskStats(ctx,db));
         if(metrics.Length>0) body.Append("<dl class=metrics>"+metrics+"</dl>");
         body.Append("</div>");
-        var links = StaffAccess.Modules.Where(m=>Can(m.Code)).DistinctBy(m=>m.Url)
+        if(complaintPanel.Length>0) body.Append(complaintPanel);
+        var links = StaffAccess.Modules.Where(m=>Can(m.Code) && m.Code!="support").DistinctBy(m=>m.Url)
             .Select(m=>WorkspaceLink(m.Url,m.Label,m.Icon)).ToList();
+        if(Can("support")) links.Insert(0, WorkspaceLink("/admin/support","Support cases","support"));
         if(ctx.User.IsInRole(StaffAccess.Owner))
         {
             links.Add(WorkspaceLink("/admin/access","Administrators","riders"));

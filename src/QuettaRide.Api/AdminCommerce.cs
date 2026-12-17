@@ -25,6 +25,7 @@ public static partial class AdminEndpoints
         admin.MapPost("/people/riders/{id:guid}/desk",SaveRiderDesk);
         admin.MapPost("/people/{role}/{id:guid}/access",SetPersonAccess);
         admin.MapPost("/people/{role}/{id:guid}/password",ResetCustomerPassword);
+        admin.MapPost("/people/customers/{id:guid}/profile",SaveCustomerProfile);
         admin.MapGet("/pricing",PricingPage);
         admin.MapGet("/promos",PromoPage);
         admin.MapGet("/targets",TargetsPage);

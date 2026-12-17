@@ -62,19 +62,6 @@ public sealed class Push(IHttpClientFactory http,IConfiguration cfg)
     static string B64(byte[] bytes)=>Convert.ToBase64String(bytes).TrimEnd('=').Replace('+','-').Replace('/','_');
     public async Task Send(string device,Notice notice,bool parcel,CancellationToken ct)
     {
-        if(cfg.GetValue<bool>("Development:Simulation"))return;
-        var file=cfg["Push:ServiceAccountFile"];if(string.IsNullOrWhiteSpace(file)||!File.Exists(file))throw new HttpRequestException("Push configuration required.");
-        using var json=JsonDocument.Parse(await File.ReadAllTextAsync(file,ct));var svc=json.RootElement;
-        var client=http.CreateClient("providers");
-        if(access==null||until<=DateTime.UtcNow){
-            var now=DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-            var payload=new{iss=svc.GetProperty("client_email").GetString(),scope="https://www.googleapis.com/auth/firebase.messaging",aud="https://oauth2.googleapis.com/token",iat=now,exp=now+3600};
-            string input=B64("{\"alg\":\"RS256\",\"typ\":\"JWT\"}"u8.ToArray())+"."+B64(JsonSerializer.SerializeToUtf8Bytes(payload));
-            using var key=RSA.Create();key.ImportFromPem(svc.GetProperty("private_key").GetString());
-            var jwt=input+"."+B64(key.SignData(Encoding.ASCII.GetBytes(input),HashAlgorithmName.SHA256,RSASignaturePadding.Pkcs1));
-            using var token=await client.PostAsync("https://oauth2.googleapis.com/token",new FormUrlEncodedContent(new Dictionary<string,string>{{"grant_type","urn:ietf:params:oauth:grant-type:jwt-bearer"},{"assertion",jwt}}),ct);
-            token.EnsureSuccessStatusCode();var result=await token.Content.ReadFromJsonAsync<JsonElement>(ct);access=result.GetProperty("access_token").GetString();until=DateTime.UtcNow.AddMinutes(50);
-        }
         string body=notice.Kind switch
         {
             "Offer"=>parcel?"New parcel request. Open to accept or bid.":"New ride request. Open to accept or bid.",
@@ -92,9 +79,33 @@ public sealed class Push(IHttpClientFactory http,IConfiguration cfg)
             "RideMessage"=>"New message in your trip chat.",
             _=>parcel?"Open the app for a parcel update.":"Open the app for a ride update."
         };
+        var title=parcel?"Quetta Ride parcel":"Quetta Ride";
+        await Deliver(device,title,body,new Dictionary<string,string>{{"eventId",notice.Id.ToString()},{"kind",notice.Kind},{"parcel",parcel?"1":"0"},{"title",title},{"body",body}},ct,true);
+    }
+    public Task SendText(string device,string title,string body,CancellationToken ct)=>
+        Deliver(device,title,body,new Dictionary<string,string>{{"kind","Office"},{"title",title},{"body",body}},ct,false);
+    async Task Deliver(string device,string title,string body,Dictionary<string,string> data,CancellationToken ct,bool required)
+    {
+        if(cfg.GetValue<bool>("Development:Simulation"))return;
+        var file=cfg["Push:ServiceAccountFile"];
+        if(string.IsNullOrWhiteSpace(file)||!File.Exists(file)){
+            if(required)throw new HttpRequestException("Push configuration required.");
+            return;
+        }
+        using var json=JsonDocument.Parse(await File.ReadAllTextAsync(file,ct));var svc=json.RootElement;
+        var client=http.CreateClient("providers");
+        if(access==null||until<=DateTime.UtcNow){
+            var now=DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            var payload=new{iss=svc.GetProperty("client_email").GetString(),scope="https://www.googleapis.com/auth/firebase.messaging",aud="https://oauth2.googleapis.com/token",iat=now,exp=now+3600};
+            string input=B64("{\"alg\":\"RS256\",\"typ\":\"JWT\"}"u8.ToArray())+"."+B64(JsonSerializer.SerializeToUtf8Bytes(payload));
+            using var key=RSA.Create();key.ImportFromPem(svc.GetProperty("private_key").GetString());
+            var jwt=input+"."+B64(key.SignData(Encoding.ASCII.GetBytes(input),HashAlgorithmName.SHA256,RSASignaturePadding.Pkcs1));
+            using var token=await client.PostAsync("https://oauth2.googleapis.com/token",new FormUrlEncodedContent(new Dictionary<string,string>{{"grant_type","urn:ietf:params:oauth:grant-type:jwt-bearer"},{"assertion",jwt}}),ct);
+            token.EnsureSuccessStatusCode();var result=await token.Content.ReadFromJsonAsync<JsonElement>(ct);access=result.GetProperty("access_token").GetString();until=DateTime.UtcNow.AddMinutes(50);
+        }
         using var msg=new HttpRequestMessage(HttpMethod.Post,"https://fcm.googleapis.com/v1/projects/"+svc.GetProperty("project_id").GetString()+"/messages:send");
         msg.Headers.Authorization=new AuthenticationHeaderValue("Bearer",access);
-        msg.Content=JsonContent.Create(new{message=new{token=device,notification=new{title=parcel?"Quetta Ride parcel":"Quetta Ride",body},data=new{eventId=notice.Id.ToString(),kind=notice.Kind,parcel=parcel?"1":"0"}}});
+        msg.Content=JsonContent.Create(new{message=new{token=device,notification=new{title,body},data,android=new{priority="HIGH",notification=new{channel_id="rides",notification_priority="PRIORITY_MAX",visibility="PUBLIC",default_sound=true}}}});
         using var response=await client.SendAsync(msg,ct);response.EnsureSuccessStatusCode();
     }
 }

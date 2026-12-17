@@ -33,5 +33,35 @@ public sealed class RideMessagingService:Firebase.Messaging.FirebaseMessagingSer
         base.OnNewToken(token);
         Preferences.Set("fcm.device",token);
     }
+    public override void OnMessageReceived(Firebase.Messaging.RemoteMessage message)
+    {
+        var title = message.Notification?.Title ?? "";
+        var body = message.Notification?.Body ?? "";
+        if (message.Data != null)
+        {
+            if (title.Length == 0 && message.Data.TryGetValue("title", out var pushedTitle)) title = pushedTitle ?? "";
+            if (body.Length == 0 && message.Data.TryGetValue("body", out var pushedBody)) body = pushedBody ?? "";
+        }
+        if (title.Length == 0 && body.Length == 0) return;
+        var context = ApplicationContext ?? Android.App.Application.Context;
+        if (context == null) return;
+        var launch = context.PackageManager?.GetLaunchIntentForPackage(context.PackageName ?? "") ?? new Android.Content.Intent(context, typeof(MainActivity));
+        launch.SetFlags(Android.Content.ActivityFlags.ClearTop | Android.Content.ActivityFlags.SingleTop);
+        var pending = Android.App.PendingIntent.GetActivity(context, 70, launch, Android.App.PendingIntentFlags.UpdateCurrent | Android.App.PendingIntentFlags.Immutable);
+        int icon = context.ApplicationInfo?.Icon ?? Android.Resource.Drawable.StatNotifyMore;
+        var built = new Android.App.Notification.Builder(context, "rides")
+            .SetContentTitle(title.Length == 0 ? "Quetta Ride" : title)!
+            .SetContentText(body)!
+            .SetStyle(new Android.App.Notification.BigTextStyle().BigText(body))!
+            .SetSmallIcon(icon)!
+            .SetAutoCancel(true)!
+            .SetContentIntent(pending)!
+            .SetVisibility(Android.App.NotificationVisibility.Public)!
+            .SetCategory(Android.App.Notification.CategoryEvent)!
+            .SetPriority((int)Android.App.NotificationPriority.Max)!
+            .SetDefaults((int)(Android.App.NotificationDefaults.Sound | Android.App.NotificationDefaults.Vibrate))!
+            .Build();
+        Android.App.NotificationManager.FromContext(context)?.Notify(System.Random.Shared.Next(1000, 900000), built);
+    }
 }
 #endif

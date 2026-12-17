@@ -155,6 +155,13 @@ public partial class Home
     }
     async void OpenAlert(object? sender,EventArgs e)
     {
+        if (alertKind == "office")
+        {
+            if (alertTrip.Length > 0) Preferences.Set("office.note." + alertTrip, true);
+            RideAlert.IsVisible = false;
+            alertKind = "";
+            return;
+        }
         RideAlert.IsVisible=false;
         if(alertKind=="RideMessage" && alertTrip.Length>0)await Run(()=>OpenChat(alertTrip));
         else await Run(()=>Dashboard());

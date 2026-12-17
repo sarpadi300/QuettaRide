@@ -41,6 +41,10 @@ public static class MobileEndpoints
         });
         m.MapPost("/me",async(ProfileEdit input,ClaimsPrincipal u,RideDb db,Rides rides)=>{
             var a=(await db.Set<Account>().FindAsync(u.Id()))!;
+            if(a.Role=="Partner"){
+                var locked=await db.Set<Rider>().SingleAsync(x=>x.AccountId==a.Id);
+                if(AdminEndpoints.OfficeLocked(locked))throw new RuleError("This account is approved. Only the office can change it.",403);
+            }
             a.Name=Rules.Required(input.Name,80);
             if(a.Role=="Partner"&&(input.Plate!=null||input.VehicleType!=null)){
                 var r=await db.Set<Rider>().SingleAsync(x=>x.AccountId==a.Id);
@@ -165,14 +169,18 @@ public static class MobileEndpoints
             var rows=await db.Set<Document>().Where(d=>d.RiderId==u.Id()).OrderByDescending(d=>d.Created).Select(d=>new{d.Kind,d.Status}).ToListAsync();
             return rows.GroupBy(d=>d.Kind).Select(g=>g.First()).ToList();
         });
+        p.MapGet("/document-rules",()=>SiteDesk.DocumentRules().Select(r=>new{r.Kind,r.Title,r.AppUpload,r.Required,r.Custom}));
         p.MapPost("/documents/{kind}",async(string kind,HttpRequest request,ClaimsPrincipal u,RideDb db)=>{
             if(kind is not ("identity" or "licence" or "bike" or "photo"))throw new RuleError("Unknown document.",400);
+            var rider=await db.Set<Rider>().SingleAsync(x=>x.AccountId==u.Id());
+            if(AdminEndpoints.OfficeLocked(rider))throw new RuleError("This account is approved. Only the office can change documents.",403);
+            if(!SiteDesk.UploadInApp(kind))throw new RuleError("Bring the original to the Quetta Ride office. The app cannot upload this document.",403);
             if(request.ContentLength is null or <12 or >5_000_000)throw new RuleError("Select a JPEG or PNG up to 5 MB.",400);
             var d=new Document{RiderId=u.Id(),Kind=kind,FileKey=Guid.NewGuid().ToString("N"),ContentType="image/jpeg",Created=DateTime.UtcNow};
             var dir=Directory.CreateDirectory(Path.Combine(root,"documents"));
             await PrivateImages.Store(request.Body,Path.Combine(dir.FullName,d.FileKey),kind=="photo",request.HttpContext.RequestAborted);
             db.Add(d);
-            var rider=await db.Set<Rider>().SingleAsync(x=>x.AccountId==u.Id());rider.Approved=false;rider.Online=false;rider.Review="Pending";return new{d.Id,d.Status};});
+            rider.Approved=false;rider.Online=false;rider.Review="Pending";return new{d.Id,d.Status};});
     }
     static IQueryable<Trip> HistoryTrips(RideDb db,Guid id,string? state)
     {

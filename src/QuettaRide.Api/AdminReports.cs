@@ -175,7 +175,8 @@ public static partial class AdminEndpoints
                 var tier=CustomerTier(count,spend,star?.Avg);
                 var accessLabel=a.Enabled?"Suspend":"Activate";
                 var mark = !a.Enabled && SiteDesk.Marks().TryGetValue(a.Id.ToString(), out var saved) ? saved : a.Enabled ? "Active" : "Suspended";
-                return $"<tr><td class=amount>{a.Id.ToString()[..8]}</td><td><a href='/admin/people/customers/{a.Id}'>{E(a.Name)}</a></td><td class=amount>{E(a.Phone)}</td><td>{(cred?.Email==null?"—":"On file")}</td><td>{(cred?.Cnic==null?"—":"On file")}</td><td>{Badge(tier)}</td><td class=amount>{count}</td><td>{Badge(mark)}</td><td class=row-actions><a class='pill view' href='/admin/people/customers/{a.Id}'>View</a>"+
+                var email=RevealCustomer(ctx,cred?.Email);var cnic=PrettyCnic(RevealCustomer(ctx,cred?.Cnic));
+                return $"<tr><td class=amount>{a.Id.ToString()[..8]}</td><td><a href='/admin/people/customers/{a.Id}'>{E(a.Name)}</a></td><td class=amount>{E(a.Phone)}</td><td>{E(string.IsNullOrEmpty(email)?"—":email)}</td><td>{E(string.IsNullOrEmpty(cnic)?"—":cnic)}</td><td>{Badge(tier)}</td><td class=amount>{count}</td><td>{Badge(mark)}</td><td class=row-actions><a class='pill view' href='/admin/people/customers/{a.Id}'>View</a>"+
                     Form($"/admin/standing",token,Hidden("id",a.Id)+Hidden("action",a.Enabled?"suspend":"activate")+Hidden("back","customers"),accessLabel,"row-review hold")+
                     Form($"/admin/standing",token,Hidden("id",a.Id)+Hidden("action","block")+Hidden("back","customers"),"Block","row-review block")+"</td></tr>";
             }));
@@ -247,14 +248,20 @@ public static partial class AdminEndpoints
         var code=(rider?"#RDR-":"#CUST-")+person.Id.ToString("N")[..6].ToUpperInvariant();
         long spend=0, walletBal=0;
         CustomerCredential? cred=null;
-        string custTier="";
-        string Shown(string? value)=>string.IsNullOrWhiteSpace(value)?"—":value.Contains('@')||value.Count(c=>c=='-')>=2?value:"On file";
+        string custTier="", shownEmail="", shownCnic="", shownZone="", shownRank="Regular";
+        int cancelled=0;
         if(!rider)
         {
             spend=await done.SumAsync(x=>x.Fare);
             walletBal=await Wallet.Available(db,id);
             cred=await db.Set<CustomerCredential>().FindAsync(id);
             custTier=CustomerTier(count,spend,stars);
+            cancelled=await trips.CountAsync(x=>x.State=="Cancelled"||x.State=="NoRiderFound");
+            shownEmail=RevealCustomer(ctx,cred?.Email);
+            shownCnic=PrettyCnic(RevealCustomer(ctx,cred?.Cnic));
+            var desk=SiteDesk.CustomerDesks().GetValueOrDefault(id.ToString())??new CustomerDesk();
+            shownZone=desk.Zone;
+            shownRank=desk.Rank is "Regular" or "Silver" or "Gold" ? desk.Rank : (string.IsNullOrEmpty(custTier)?"Regular":custTier);
         }
         Rider? profile=null;
         var file=new RiderFile();
@@ -267,7 +274,7 @@ public static partial class AdminEndpoints
         var dot=mark=="Active"?"<i class=dot></i>":"";
         var heroSub=rider
             ? $"<p class=hero-sub>S/O {E(string.IsNullOrWhiteSpace(file.FatherName)?"—":file.FatherName)}</p><p class=hero-meta>{E(person.Phone)} · CNIC {E(string.IsNullOrWhiteSpace(file.Cnic)?"—":file.Cnic)} · {count} completed · {(stars is null?"Unrated":stars.Value.ToString("0.0")+" ★")}</p>"
-            : $"<p class=hero-sub>Customer profile · Rank <b>{E(custTier)}</b></p><p class=hero-meta>{E(person.Phone)} · CNIC {E(Shown(cred?.Cnic))} · {E(Shown(cred?.Email))} · <span class=rank-lock>Rank <select disabled aria-label=Rank><option>{E(string.IsNullOrEmpty(custTier)?"Regular":custTier)}</option></select></span></p>";
+            : $"<p class=hero-sub>Rank <b>{E(shownRank)}</b> · {(stars is null?"Unrated":stars.Value.ToString("0.0")+" ★")}</p><p class=hero-meta>Phone, CNIC and email are in the form below.</p>";
         var back=rider?"/admin/people/riders/"+id:"/admin/people/customers/"+id;
         var actions=rider
             ? "<a class='pill edit' href='/admin/rider-files?id="+id+"'>Edit</a>"+
@@ -276,19 +283,44 @@ public static partial class AdminEndpoints
               Form("/admin/standing",token,Hidden("id",id)+Hidden("action","block")+Hidden("back",back),"Block","row-review block")+
               Form($"/admin/riders/{id}/remove",token,"","Delete","row-review kill")+
               $"<a class='action tone-navy' href='/admin/rider-files/{id}/agreement'>Export PDF</a>"
-            : "<a class='pill edit' href='#password'>Edit</a>"+
+            : "<button type=button class='pill edit' onclick=\"toggleCustomer(true)\">Edit</button>"+
+              "<button type=submit form=customer-profile id=save-customer class='pill edit' hidden>Save</button>"+
+              "<button type=button class='pill edit' id=cancel-customer hidden onclick=\"toggleCustomer(false)\">Cancel</button>"+
               Form("/admin/standing",token,Hidden("id",id)+Hidden("action",person.Enabled?"suspend":"activate")+Hidden("back",back),person.Enabled?"Suspend":"Activate","row-review hold")+
               Form("/admin/standing",token,Hidden("id",id)+Hidden("action","block")+Hidden("back",back),"Block","row-review block")+
-              Form("/admin/standing",token,Hidden("id",id)+Hidden("action","close")+Hidden("back",back),"Delete","row-review kill")+
-              $"<a class='action tone-navy' href='/admin/people/customers/{id}/official.pdf'>Export PDF</a>";
+              Form("/admin/standing",token,Hidden("id",id)+Hidden("action","close")+Hidden("back",back),"Delete","row-review kill");
         var b=new StringBuilder($"<p class=crumb>Fleet & Users / {(rider?"Rider ranks & profiles":"Customers")} / {E(person.Name)} ({code})</p>"+
             $"<section class=profile-hero><div class=avatar-wrap><div class=avatar aria-hidden=true>{E(initials)}</div>{dot}</div><div class=hero-copy><h2>{E(person.Name)} <span class=pid>{code}</span> {Badge(mark)}</h2>{heroSub}</div><div class=hero-actions>{actions}</div></section>");
         if(!rider)
         {
+            string RankOpt(string name)=>$"<option{(shownRank==name?" selected":"")}>{E(name)}</option>";
+            var grid="<form id=customer-profile action='/admin/people/customers/"+id+"/profile' method=post>"+token+
+                "<div class=profile-grid>"+
+                $"<label>Full name<input name=name maxlength=80 value='{E(person.Name)}' readonly></label>"+
+                $"<label>Mobile number<input value='{E(person.Phone)}' readonly></label>"+
+                $"<label>CNIC (13 digits)<input name=cnic maxlength=15 value='{E(shownCnic)}' placeholder='54400-0000000-0' readonly></label>"+
+                $"<label>Email<input name=email maxlength=120 value='{E(shownEmail)}' readonly></label>"+
+                $"<label>Customer rank<select name=rank disabled>{RankOpt("Regular")}{RankOpt("Silver")}{RankOpt("Gold")}</select></label>"+
+                $"<label>Primary area / zone<input name=zone maxlength=80 value='{E(shownZone)}' placeholder='Jinnah Town, Quetta' readonly></label>"+
+                "</div></form>"+
+                """
+                <script>
+                function toggleCustomer(on){
+                  document.querySelectorAll('#customer-profile input, #customer-profile select').forEach(function(el){
+                    if(!el.name||el.name==='__RequestVerificationToken'||el.name==='') return;
+                    if(el.tagName==='SELECT') el.disabled=!on; else el.readOnly=!on;
+                  });
+                  var save=document.getElementById('save-customer'), cancel=document.getElementById('cancel-customer');
+                  if(save) save.hidden=!on; if(cancel) cancel.hidden=!on;
+                  if(!on) location.reload();
+                }
+                </script>
+                """;
+            b.Append(Panel("Customer details", grid));
             b.Append("<div class='split-cards pair' id=password>"+
                 Panel("Account security & password reset",Form($"/admin/people/customers/{id}/password",token,Input("password","New password","password",attributes:"minlength=8 maxlength=128 autocomplete=new-password")+Input("confirm","Confirm new password","password",attributes:"minlength=8 maxlength=128 autocomplete=new-password"),"Reset password")+
-                    "<p class=field-hint>Rank is Gold, Silver or Regular from completed rides, spend and stars. Suspending keeps the ride history and blocks sign-in.</p>")+
-                Panel("Spending & activity", "<dl class=mini-stats><div class=spend><dt>Total spend</dt><dd>"+Rules.Pkr(spend)+"</dd></div><div class=rides><dt>Completed rides</dt><dd>"+count+"</dd></div><div class=wallet><dt>Wallet balance</dt><dd>"+Rules.Pkr(walletBal)+"</dd></div></dl><p><a href='/admin/reports'>View ledger</a></p>")+
+                    "<p class=note-box>Rank follows completed rides, spend and stars unless you set it above. Suspending keeps the ride history and blocks sign-in. The phone number stays the sign-in key.</p>")+
+                Panel("Spending & activity", "<dl class=mini-stats><div class=spend><dt>Total spend</dt><dd>"+Rules.Pkr(spend)+"</dd></div><div class=rides><dt>Completed</dt><dd>"+count+"</dd></div><div class=wallet><dt>Wallet</dt><dd>"+Rules.Pkr(walletBal)+"</dd></div><div><dt>Cancelled</dt><dd>"+cancelled+"</dd></div><div><dt>Rating</dt><dd>"+(stars is null?"—":stars.Value.ToString("0.0")+" ★")+"</dd></div><div><dt>Computed rank</dt><dd>"+E(string.IsNullOrEmpty(custTier)?"Regular":custTier)+"</dd></div></dl><p><a href='/admin/reports'>View ledger</a></p>")+
                 "</div>");
         }
         if(rider){
@@ -297,8 +329,8 @@ public static partial class AdminEndpoints
             int accepted=await offers.CountAsync(o=>o.State=="Accepted"||o.State=="Proposed"||o.State=="Selected");
             double rate=total==0?0:100d*accepted/total;
             string tier=count>=500&&rate>=90&&stars>=4.8?"Platinum":count>=150&&rate>=80&&stars>=4.5?"Gold":count>=30&&rate>=65&&stars>=4?"Silver":"Bronze";
-            var shownRank = file.Rank is "Bronze" or "Silver" or "Gold" or "Platinum" ? file.Rank : tier;
-            string RankOpt(string name) => $"<option{(shownRank==name?" selected":"")}>{name}</option>";
+            var riderRank = file.Rank is "Bronze" or "Silver" or "Gold" or "Platinum" ? file.Rank : tier;
+            string RankOpt(string name) => $"<option{(riderRank==name?" selected":"")}>{name}</option>";
             string VehicleOpt(string vcode, string label) => $"<option value='{vcode}'{(profile?.VehicleType==vcode?" selected":"")}>{label}</option>";
             var licenceOk=DateTime.TryParse(file.LicenceTo, out var exp) && exp.Date>=DateTime.UtcNow.AddHours(5).Date;
             var licenceBadge=string.IsNullOrWhiteSpace(file.LicenceTo)?"":licenceOk?" <span class='badge green'>Valid</span>":" <span class='badge red'>Expired</span>";
@@ -310,7 +342,7 @@ public static partial class AdminEndpoints
                 "<label>Vehicle<select name=vehicle>"+VehicleOpt("Bike","Bike")+VehicleOpt("Rickshaw","Rickshaw")+VehicleOpt("Car","Car-Eco")+VehicleOpt("CarBusiness","Car-AC")+VehicleOpt("Cargo","Cargo")+"</select></label>"+
                 Check("delivery","Also available for parcel delivery", file.AlsoDelivery)+
                 $"<label>Vehicle reg no.<input name=plate value='{E(profile?.Plate ?? "")}' maxlength=24></label>"+
-                Hidden("rank", shownRank),
+                Hidden("rank", riderRank),
                 "Save", "desk-form");
             b.Append("<div class='split-cards trio'>"+
                 $"<section class=panel><h2>{Icon("award")} Rider rank & performance</h2>{rankForm}</section>"+
@@ -340,8 +372,9 @@ public static partial class AdminEndpoints
         }
         int index=Math.Clamp(page??0,0,10000);
         var history=await trips.OrderByDescending(x=>x.Created).ThenBy(x=>x.Id).Skip(index*40).Take(41).ToListAsync();
-        b.Append(Panel("Ride history",DataTable(["Quetta date","Vehicle","Route","State","Fare","Applied promo"],history.Take(40).Select(x=>new[]{x.Created.AddHours(5).ToString("dd MMM yyyy, HH:mm"),CategoryLabel(x.VehicleType),x.Pickup+" → "+x.Destination,x.State,Rules.Pkr(x.Fare),FareBasis.Read(new Quote{FareBasisJson=x.FareBasisJson})?.Promo??"None"}))+Pager(index,history.Count>40,"")));
-        return ConsolePage(ctx,person.Name,rider?"Rider ranks and profile":"Customer profile",b.ToString());
+        b.Append(Panel("Ride history","<label class=hist-find>Search this list<input oninput=\"var q=this.value.toLowerCase();var body=this.closest('section').querySelector('tbody');if(body)[...body.rows].forEach(r=>r.hidden=!r.innerText.toLowerCase().includes(q))\"></label>"+DataTable(["Quetta date","Vehicle","Route","State","Fare","Applied promo"],history.Take(40).Select(x=>new[]{x.Created.AddHours(5).ToString("dd MMM yyyy, HH:mm"),CategoryLabel(x.VehicleType),x.Pickup+" → "+x.Destination,x.State,Rules.Pkr(x.Fare),FareBasis.Read(new Quote{FareBasisJson=x.FareBasisJson})?.Promo??"None"}))+Pager(index,history.Count>40,"")));
+        var report=rider?"":$"<a class='action tone-navy' href='/admin/people/customers/{id}/official.pdf'>Official PDF</a>";
+        return ConsolePage(ctx,person.Name,rider?"Rider ranks and profile":"Customer profile",b.ToString(),report);
     }
     static async Task<IResult> CustomerOfficialPdf(Guid id,HttpContext ctx,RideDb db)
     {
@@ -355,13 +388,13 @@ public static partial class AdminEndpoints
         var book=SiteDesk.Load();
         var phone=string.Join(" | ",new[]{book.Phone,book.Toll}.Where(x=>!string.IsNullOrWhiteSpace(x)));
         var when=DateTime.UtcNow.AddHours(5).ToString("yyyy-MM-dd HH:mm")+" PKT";
-        string Shown(string? value)=>string.IsNullOrWhiteSpace(value)?"—":value.Contains('@')||value.Count(c=>c=='-')>=2?value:"On file";
+        string Plain(string? value){var text=RevealCustomer(ctx,value);return string.IsNullOrWhiteSpace(text)?"—":text.Contains('@')?text:PrettyCnic(text);}
         var rows=new List<string[]>
         {
             new[]{"Name",person.Name},
             new[]{"Mobile",person.Phone},
-            new[]{"CNIC",Shown(cred?.Cnic)},
-            new[]{"Email",Shown(cred?.Email)},
+            new[]{"CNIC",Plain(cred?.Cnic)},
+            new[]{"Email",Plain(cred?.Email)},
             new[]{"Rank",CustomerTier(count,spend,null)},
             new[]{"Status",person.Enabled?"Active":"Suspended"},
             new[]{"Completed rides",count.ToString()},
@@ -371,15 +404,30 @@ public static partial class AdminEndpoints
         var pdf=LetterPdf.Build("Customer profile",book.Office+" · "+when,["Item","Detail"],rows,book.Office,phone,"Generated by Quetta Ride Admin");
         return Results.File(pdf,"application/pdf","quetta-ride-customer.pdf");
     }
-    static async Task<IResult> SaveRiderDesk(Guid id,HttpContext ctx,RideDb db)
+    static async Task<IResult> SaveRiderDesk(Guid id,HttpContext ctx,RideDb db,Rides rides)
     {
         if(!StaffAccess.Has(ctx.User,"riders")) return Results.Forbid();
         var rider=await db.Set<Rider>().SingleOrDefaultAsync(r=>r.AccountId==id) ?? throw new RuleError("Rider not found.",404);
+        var account=await db.Set<Account>().FindAsync(id) ?? throw new RuleError("Rider not found.",404);
         var form=await ctx.Request.ReadFormAsync();
-        var vehicle=form["vehicle"].ToString();
-        if(ServicePricing.Vehicles.Contains(vehicle)) rider.VehicleType=vehicle;
-        var plate=form["plate"].ToString().Trim();
-        if(plate.Length>0) rider.Plate=plate.Length>24?plate[..24]:plate;
+        var name=form["name"].ToString().Trim();
+        if(name.Length>0) account.Name=Rules.Required(name,80);
+        var posted=form["vehicle"].ToString();
+        var vehicle=ServicePricing.Vehicles.Contains(posted)?posted:rider.VehicleType;
+        var plateRaw=form["plate"].ToString().Trim();
+        var plate=plateRaw.Length==0?rider.Plate:plateRaw.Length>24?plateRaw[..24]:plateRaw;
+        if(vehicle!=rider.VehicleType||plate!=rider.Plate)
+        {
+            if(await rides.Current(id)!=null) throw new RuleError("Finish the current booking before changing the vehicle.",409);
+            if(await db.Set<CommuteDeparture>().AnyAsync(d=>d.RiderId==id&&d.State=="Scheduled"&&d.EndUtc>DateTime.UtcNow))
+                throw new RuleError("Cancel outstanding scheduled departures before changing the vehicle.",409);
+            if(rider.Plate.Length>0&&plate!=rider.Plate)
+                await db.Set<Document>().Where(d=>d.RiderId==id&&d.Kind=="bike").ExecuteUpdateAsync(s=>s.SetProperty(d=>d.Status,"Replaced"));
+            await db.Set<Offer>().Where(o=>o.RiderId==id&&(o.State=="Pending"||o.State=="Proposed")).ExecuteUpdateAsync(s=>s.SetProperty(o=>o.State,"Cancelled"));
+            rider.Approved=false;rider.Online=false;rider.Review="Pending";rider.Reason="";
+        }
+        rider.VehicleType=vehicle;
+        rider.Plate=plate;
         var files=SiteDesk.Riders();
         files.TryGetValue(id.ToString(), out var file);
         file ??= new RiderFile();
@@ -389,7 +437,7 @@ public static partial class AdminEndpoints
         if(rank is "Bronze" or "Silver" or "Gold" or "Platinum") file.Rank=rank;
         files[id.ToString()]=file;
         SiteDesk.SaveRiders(files);
-        Audit(db,ctx.User,"Updated rider desk",id.ToString(),rider.VehicleType+" "+file.Rank);
+        Audit(db,ctx.User,"Updated rider desk",id.ToString(),account.Name+" "+rider.VehicleType+" "+file.Rank);
         return Results.Redirect("/admin/people/riders/"+id);
     }
 }

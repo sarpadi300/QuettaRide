@@ -398,10 +398,13 @@ public partial class Home
     async Task PartnerFile()
     {
         profile = await api.Call("me");
+        bool locked = profile["approved"]?.GetValue<bool>() == true || profile.Str("review") is "Approved" or "Suspended" or "Blocked" or "Closed";
         JsonNode dossier = new JsonObject();
         try { dossier = await api.Call("partner/dossier"); } catch (Exception) { }
         JsonArray docs = new();
         try { docs = (await api.Call("partner/documents")).AsArray(); } catch (Exception) { }
+        JsonArray rules = new();
+        try { rules = (await api.Call("partner/document-rules")).AsArray(); } catch (Exception) { }
         var cases = (await api.Call("support")).AsArray();
         if (partnerVehicleDraft.Length == 0)
             partnerVehicleDraft = profile.Str("vehicleType") is { Length: > 0 } kind ? kind : "Bike";
@@ -513,6 +516,14 @@ public partial class Home
         var agree = new Switch { IsToggled = dossier["agreed"]?.GetValue<bool>() == true, OnColor = C("#22C55E") };
         file.Add(SwitchRow(L("Also do delivery (bike or rickshaw)", "ڈیلیوری بھی کروں گا (بائیک یا رکشہ)"), also));
         file.Add(SwitchRow(L("I agree to the terms", "میں شرائط مانتا ہوں"), agree));
+        if (locked)
+        {
+            foreach (var entry in new[] { name, plate, father, phone2, cnic, address, licence, licenceBy, licenceFrom, licenceTo, home, signed })
+                entry.IsEnabled = false;
+            vehicleButton.IsEnabled = phoneKind.IsEnabled = also.IsEnabled = agree.IsEnabled = false;
+            file.Add(Ink(L("This account is approved. Only the office can change it.", "یہ اکاؤنٹ منظور ہے۔ صرف دفتر اسے بدل سکتا ہے۔"), 13, "#FDE68A"));
+        }
+        else
         file.Add(GreenButton(L("Save Profile", "پروفائل محفوظ کریں"), async () =>
         {
             await api.Call("me", new { name = name.Text ?? "", plate = plate.Text ?? "", vehicleType = partnerVehicleDraft });
@@ -542,7 +553,15 @@ public partial class Home
             VerticalOptions = LayoutOptions.Center, StrokeShape = new RoundRectangle { CornerRadius = 10 }
         }, 1, 0);
         papers.Add(reviewRow);
+        if (locked)
+            papers.Add(Ink(L("Documents are locked after approval. Bring any new paper to the office.", "منظوری کے بعد دستاویز نہیں بدلتی۔ نئی دستاویز دفتر لائیں۔"), 12, "#FDE68A"));
         papers.Add(Ink(L("JPEG or PNG, up to 5 MB. Approval needs a plate, identity, licence and vehicle document.", "جے پیگ یا پی این جی، ۵ ایم بی تک۔ منظوری کے لیے نمبر، شناخت، لائسنس اور گاڑی کی دستاویز درکار ہے۔"), 11, "#64748B"));
+        bool AllowUpload(string kind)
+        {
+            if (locked) return false;
+            var rule = rules.OfType<JsonNode>().FirstOrDefault(item => item.Str("kind") == kind);
+            return rule == null || rule["appUpload"]?.GetValue<bool>() != false;
+        }
         foreach (var (kind, title) in new[]
         {
             ("identity", L("Identity document (CNIC)", "شناختی دستاویز")),
@@ -550,7 +569,9 @@ public partial class Home
             ("bike", L("Vehicle registration document", "گاڑی کی رجسٹریشن")),
             ("photo", L("Rider photo", "رائیڈر کی تصویر"))
         })
-            papers.Add(DocRow(kind, title, docs));
+            papers.Add(DocRow(kind, title, docs, AllowUpload(kind)));
+        foreach (var rule in rules.OfType<JsonNode>().Where(item => item["custom"]?.GetValue<bool>() == true))
+            papers.Add(Ink(rule.Str("title") + " — " + L("Bring the original to the office.", "اصل دفتر لائیں۔"), 12, "#FDE68A"));
         DeskCard(papers);
 
         var support = new VerticalStackLayout { Spacing = 0 };
@@ -577,10 +598,12 @@ public partial class Home
         return row;
     }
 
-    Grid DocRow(string kind, string title, JsonArray docs)
+    Grid DocRow(string kind, string title, JsonArray docs, bool allowUpload = true)
     {
         var row = docs.OfType<JsonNode>().FirstOrDefault(item => item.Str("kind") == kind);
-        string status = row == null ? L("Add", "جمع کریں") : row.Str("status") switch
+        string status = !allowUpload && row == null
+            ? L("Bring to the office", "دفتر لائیں")
+            : row == null ? L("Add", "جمع کریں") : row.Str("status") switch
         {
             "Approved" => L("Approved", "منظور"),
             "Rejected" => L("Rejected", "مسترد"),
@@ -594,9 +617,12 @@ public partial class Home
         };
         grid.Add(Ink(title, 13, "#F8FAFC"));
         grid.Add(Ink((row == null ? "" : "✓ ") + status, 12, color, true), 1, 0);
-        var hit = HitButton(() => SubmitDocument(kind));
-        Grid.SetColumnSpan(hit, 2);
-        grid.Add(hit);
+        if (allowUpload)
+        {
+            var hit = HitButton(() => SubmitDocument(kind));
+            Grid.SetColumnSpan(hit, 2);
+            grid.Add(hit);
+        }
         return grid;
     }
 

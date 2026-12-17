@@ -252,7 +252,11 @@ html:not([data-ops-theme=dark]) .workspace table { font-size: 12.5px; }
 .file-tabs a[aria-current=page] { background: #0f172a; color: #fff; border-color: #0f172a; }
 .ready { color: #15803d; font-weight: 750; }
 .wait { color: #c2410c; font-weight: 750; }
-.file-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.file-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 14px; }
+.file-grid label { min-width: 0; }
+@media (max-width: 900px) {
+  .file-grid { grid-template-columns: 1fr; }
+}
 .desk-table td b, .desk-table td small, .train { display: block; }
 .desk-table td small, .train { color: #64748b; font-size: 11px; font-weight: 550; }
 .mono { color: #64748b; font-size: 11px; letter-spacing: .03em; }

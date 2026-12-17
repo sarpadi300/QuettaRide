@@ -358,10 +358,14 @@ public partial class Home : ContentPage
         tripLayout?.AsObject().Remove("position");
         if(trackingMap?.TripId==trip.Str("id"))trackingMap?.Update(trip?["position"]);
         string offerKey = OfferSignature(offers);
-        string next = string.Join("|", tripLayout?.ToJsonString(), profile.ToJsonString(), offerKey, riderResponses?.ToJsonString());
+        string noteKey = OfficeNoteKey();
+        string next = string.Join("|", tripLayout?.ToJsonString(), profile.ToJsonString(), offerKey, riderResponses?.ToJsonString(), noteKey);
         if (refreshError) { Feedback(""); refreshError = false; }
         if (!force && next == fingerprint)
+        {
+            ShowOfficeNote();
             return;
+        }
         if (!force && Partner && trip == null && DateTime.UtcNow < counterHoldUntil && offerKey == counterHoldKey)
             return;
         if (!force && fields.Any(f => f.IsFocused) && displayedTripId == trip.Str("id") && displayedTripState == trip.Str("state")) return;
@@ -372,6 +376,35 @@ public partial class Home : ContentPage
         Start("home", trip == null ? (Partner ? L("Rider dashboard", "رائیڈر ڈیش بورڈ") : L("Where to?", "کہاں جانا ہے؟")) :
             ChoosingRider(trip) ? L("Choose your rider", "اپنا رائیڈر منتخب کریں") : State(trip.Str("state")));
         if (trip != null) TripCard(trip); else if (Partner) await RiderHome(); else CustomerHome();
+        ShowOfficeNote();
+    }
+
+    string OfficeNoteKey()
+    {
+        if (info?["notices"] is not JsonArray notes) return "";
+        return string.Join(";", notes.Select(note => note.Str("id") + note.Str("text")));
+    }
+
+    void ShowOfficeNote()
+    {
+        if (!api.LoggedIn) return;
+        if (info?["notices"] is not JsonArray notes) return;
+        if (RideAlert.IsVisible && alertKind != "office") return;
+        foreach (var note in notes)
+        {
+            var text = note.Str("text");
+            var id = note.Str("id");
+            if (text.Length == 0 || id.Length == 0) continue;
+            var stamp = id + ":" + text;
+            if (Preferences.Get("office.note." + stamp, false)) continue;
+            alertKind = "office";
+            alertTrip = stamp;
+            RideAlert.Text = text;
+            RideAlert.BackgroundColor = C("#7C2D12");
+            RideAlert.IsVisible = true;
+            return;
+        }
+        if (alertKind == "office") RideAlert.IsVisible = false;
     }
 
     // Live GPS and the server clock change on every poll. Rebuilding the request cards

@@ -89,6 +89,7 @@ public static partial class AdminEndpoints
         Group("Configuration",()=>{
             Module("settings");Module("zones");Module("features");
             if(StaffAccess.Has(ctx.User,"settings"))Link("/admin/site","Public pages","pages");
+            if(StaffAccess.Has(ctx.User,"settings"))Link("/admin/notices","Screen messages","alerts");
             if(StaffAccess.Has(ctx.User,"riders"))Link("/admin/rider-files","Rider files","riders");
             if(ctx.User.IsInRole(StaffAccess.Owner)){
                 Link("/admin/access","Administrators","riders");Link("/admin/operations","Staff & alerts","alerts");
@@ -105,6 +106,17 @@ public static partial class AdminEndpoints
                 <label><span class="sr-only">Global search</span><span>{Icon("search")}<input type="search" name="q" placeholder="Global Search (Name, CNIC, Phone, Reg No.)" aria-label="Search customers, riders and rides"></span></label>
               </form>
               <div class="ops-tools">
+                <div class="alert-bell">
+                  <button type="button" id="bell" aria-expanded="false" aria-controls="bell-panel" title="Complaints">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M5 17h14l-2-4V9a5 5 0 0 0-10 0v4zM10 20a2.5 2.5 0 0 0 4 0"/></svg>
+                    <span id="bell-count" hidden>0</span>
+                  </button>
+                  <div id="bell-panel" hidden>
+                    <strong>Open complaints</strong>
+                    <div id="bell-list"></div>
+                    <a href="/admin/support">Open complaints</a>
+                  </div>
+                </div>
                 <div class="account-menu">
                   <button type="button" id="account-toggle" aria-expanded="false" aria-controls="account-panel" aria-label="Account menu" title="Account menu">
                     <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14"/></svg>
@@ -128,11 +140,35 @@ public static partial class AdminEndpoints
                 <nav class="navigation" aria-label="Operations">{nav}</nav>
               </aside>
               <script src="/admin-shell.js"></script>
+              {ComplaintBell()}
               <main class="workspace" id="content"><header class="page-heading"><div><h1>{E(title)}</h1><p class="lead">{E(description)}</p></div><div class="heading-tools">{action}{(action.Contains("window.print", StringComparison.Ordinal) ? "" : "<button type=\"button\" class=\"tone-ghost\" onclick=\"window.print()\">Print report</button>")}</div></header>{body}</main>
             </div>
             <script src="/fast-table.js"></script>
             """,status);
     }
+
+    static string ComplaintBell() => """
+        <script>
+        (function(){
+          var btn=document.getElementById('bell'), panel=document.getElementById('bell-panel'), badge=document.getElementById('bell-count'), list=document.getElementById('bell-list');
+          if(!btn||!panel) return;
+          var last=Number(sessionStorage.getItem('qr-complaints')||'-1');
+          function beep(){ try { var ctx=new (window.AudioContext||window.webkitAudioContext)(); var o=ctx.createOscillator(), g=ctx.createGain(); o.frequency.value=880; o.connect(g); g.connect(ctx.destination); g.gain.value=.05; o.start(); o.stop(ctx.currentTime+.16); } catch(e) {} }
+          function paint(data){
+            var n=data.count||0; badge.hidden=n<1; badge.textContent=n>9?'9+':String(n);
+            list.replaceChildren();
+            (data.items||[]).forEach(function(item){ var a=document.createElement('a'); a.href=item.href||'/admin/support'; a.textContent=(item.when?item.when+' · ':'')+(item.title||'Complaint'); list.appendChild(a); });
+            if(!data.items||!data.items.length){ var p=document.createElement('p'); p.textContent='No open complaints.'; list.appendChild(p); }
+            if(last>=0 && n>last) beep();
+            last=n; sessionStorage.setItem('qr-complaints', String(n));
+          }
+          btn.addEventListener('click', function(e){ e.stopPropagation(); panel.hidden=!panel.hidden; btn.setAttribute('aria-expanded', String(!panel.hidden)); });
+          document.addEventListener('click', function(e){ if(!e.target.closest('.alert-bell')) panel.hidden=true; });
+          function pull(){ fetch('/admin/alerts.json',{credentials:'same-origin'}).then(function(r){ return r.ok?r.json():null; }).then(function(d){ if(d) paint(d); }).catch(function(){}); }
+          pull(); setInterval(pull, 20000);
+        })();
+        </script>
+        """;
 
     static string StaffRole(HttpContext ctx)
     {
