@@ -113,13 +113,77 @@ public static partial class AdminEndpoints
     {
         if (string.IsNullOrEmpty(html)) return "";
         if (html.Length > 200_000) html = html[..200_000];
+        html = PromoteStyles(html);
         html = Regex.Replace(html, @"<!--\[if[\s\S]*?<!\[endif\]-->", "", RegexOptions.IgnoreCase);
         html = Regex.Replace(html, @"<\s*(script|iframe|object|embed|form|meta|link|style)\b[^>]*>[\s\S]*?<\s*/\s*\1\s*>", "", RegexOptions.IgnoreCase);
         html = Regex.Replace(html, @"<\s*(script|iframe|object|embed|form|meta|link)\b[^>]*\/?\s*>", "", RegexOptions.IgnoreCase);
         html = Regex.Replace(html, @"\s+on[a-z]+\s*=\s*(""[^""]*""|'[^']*'|[^\s>]+)", "", RegexOptions.IgnoreCase);
         html = Regex.Replace(html, @"javascript\s*:", "", RegexOptions.IgnoreCase);
         html = Regex.Replace(html, @"\s*mso-[^:;""']+\s*:[^;""']*;?", "", RegexOptions.IgnoreCase);
+        html = Regex.Replace(html, @"style\s*=\s*(""[^""]*""|'[^']*')", m =>
+        {
+            var body = m.Groups[1].Value;
+            var safe = SafeCss(body[1..^1]);
+            return safe.Length == 0 ? "" : "style=\"" + safe + "\"";
+        }, RegexOptions.IgnoreCase);
         return html;
+    }
+
+    static string PromoteStyles(string html)
+    {
+        var classRules = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var tagRules = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (Match block in Regex.Matches(html, @"<style[^>]*>([\s\S]*?)</style>", RegexOptions.IgnoreCase))
+        {
+            var css = Regex.Replace(block.Groups[1].Value, @"/\*[\s\S]*?\*/", "");
+            foreach (Match rule in Regex.Matches(css, @"([^{}]+)\{([^{}]+)\}"))
+            {
+                var decl = SafeCss(rule.Groups[2].Value);
+                if (decl.Length == 0) continue;
+                foreach (var raw in rule.Groups[1].Value.Split(','))
+                {
+                    var sel = raw.Trim();
+                    if (sel.Length == 0 || sel.Contains(' ') || sel.Contains('>') || sel.Contains(':') || sel.Contains('#')) continue;
+                    if (sel.StartsWith('.')) classRules[sel[1..]] = MergeCss(classRules.GetValueOrDefault(sel[1..]), decl);
+                    else if (sel.All(char.IsLetter)) tagRules[sel] = MergeCss(tagRules.GetValueOrDefault(sel), decl);
+                }
+            }
+        }
+        if (classRules.Count == 0 && tagRules.Count == 0) return html;
+        return Regex.Replace(html, @"<([a-z0-9]+)(\s[^>]*)?>", m =>
+        {
+            var tag = m.Groups[1].Value;
+            var attrs = m.Groups[2].Value ?? "";
+            var extra = tagRules.GetValueOrDefault(tag) ?? "";
+            var cls = Regex.Match(attrs, @"class\s*=\s*[""']([^""']+)[""']", RegexOptions.IgnoreCase);
+            if (cls.Success)
+                foreach (var name in cls.Groups[1].Value.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+                    if (classRules.TryGetValue(name, out var decl)) extra = MergeCss(extra, decl);
+            if (extra.Length == 0) return m.Value;
+            var own = Regex.Match(attrs, @"style\s*=\s*([""'])([\s\S]*?)\1", RegexOptions.IgnoreCase);
+            var style = own.Success ? MergeCss(extra, SafeCss(own.Groups[2].Value)) : extra;
+            attrs = Regex.Replace(attrs, @"\sstyle\s*=\s*([""'])[\s\S]*?\1", "", RegexOptions.IgnoreCase);
+            return $"<{tag}{attrs} style=\"{style}\">";
+        }, RegexOptions.IgnoreCase);
+    }
+
+    static string MergeCss(string? left, string? right) => (left ?? "") + (right ?? "");
+
+    static string SafeCss(string body)
+    {
+        var keep = new StringBuilder();
+        foreach (var part in body.Split(';'))
+        {
+            var cut = part.IndexOf(':');
+            if (cut < 1) continue;
+            var prop = part[..cut].Trim().ToLowerInvariant();
+            var val = part[(cut + 1)..].Trim();
+            if (val.Length is 0 or > 80) continue;
+            if (val.Contains("url", StringComparison.OrdinalIgnoreCase) || val.Contains("expression", StringComparison.OrdinalIgnoreCase) || val.Contains("javascript", StringComparison.OrdinalIgnoreCase)) continue;
+            if (prop is "color" or "background-color" or "background" or "font-weight" or "font-style" or "text-decoration" or "text-align" or "font-size" or "border" or "border-color" or "border-width" or "border-style" or "padding" or "width" or "vertical-align")
+                keep.Append(prop).Append(':').Append(val).Append(';');
+        }
+        return keep.ToString();
     }
 
     static async Task<IResult> SaveCustomerProfile(Guid id, HttpContext ctx, RideDb db, IDataProtectionProvider protection)

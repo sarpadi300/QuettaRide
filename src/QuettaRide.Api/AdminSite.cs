@@ -18,6 +18,7 @@ public sealed class SiteBook
     public bool EnforceAreas { get; set; }
     public List<SiteSlide> Slides { get; set; } = [];
     public List<SitePage> Pages { get; set; } = [];
+    public List<HomeCard> Cards { get; set; } = [];
 }
 
 public sealed class SiteSlide
@@ -27,6 +28,14 @@ public sealed class SiteSlide
     public string Caption { get; set; } = "";
 }
 
+public sealed class HomeCard
+{
+    public string Title { get; set; } = "";
+    public string Line { get; set; } = "";
+    public string Image { get; set; } = "";
+    public string Tone { get; set; } = "bike";
+    public string Link { get; set; } = "services";
+}
 public sealed class SitePage
 {
     public string Slug { get; set; } = "";
@@ -137,21 +146,10 @@ public static partial class SiteDesk
             $"<a href='{(p.Home ? "/" : "/p/" + Uri.EscapeDataString(p.Slug))}'>{System.Net.WebUtility.HtmlEncode(p.Title)}</a>"));
         var phone = string.Join(" | ", new[] { book.Phone, book.Toll }.Where(x => !string.IsNullOrWhiteSpace(x)));
         var call = string.IsNullOrWhiteSpace(book.Phone) ? "" : $"<a class=call href='tel:{System.Net.WebUtility.HtmlEncode(book.Phone)}'>Call office: {System.Net.WebUtility.HtmlEncode(book.Phone)}</a>";
+        var pdf = page.Home ? "" : $"<a class=pdf href='/p/{Uri.EscapeDataString(page.Slug)}/pdf'>Download official PDF</a>";
         var intro = System.Net.WebUtility.HtmlEncode(Plain(page.Body));
         if (intro.Length == 0) intro = System.Net.WebUtility.HtmlEncode(book.Header);
-        var homeBand = page.Home ? $$"""
-            <section class=services>
-              <a class="pick bike" href='/downloads/QuettaRide-Customer.apk'><img src='/vehicle-bike.png' alt=''><b>Bike</b><small>[fast rides & parcels]</small><i class=chev>›</i></a>
-              <a class="pick rick" href='/downloads/QuettaRide-Customer.apk'><img src='/vehicle-rick.png' alt=''><b>Rickshaw</b><small>[city travel & delivery]</small><i class=chev>›</i></a>
-              <a class="pick car" href='/downloads/QuettaRide-Customer.apk'><img src='/vehicle-eco.png' alt=''><b>Car</b><small>[comfortable rides]</small><i class=tick>✓</i></a>
-              <a class="pick van" href='/downloads/QuettaRide-Customer.apk'><img src='/vehicle-van.png' alt=''><b>Cargo Van</b><small>[heavy goods]</small><i class=chev>›</i></a>
-            </section>
-            <section class=steps>
-              <span><i>1</i> Choose ride or parcel</span>
-              <span><i>2</i> Track live in Quetta</span>
-              <span><i>3</i> Safe arrival and easy pay</span>
-            </section>
-            """ : $"<article class=page>{page.Body}</article>";
+        var homeBand = page.Home ? HomeCards(book) : $"<div class=docwrap><nav class=toc id=toc aria-label='On this page'></nav><article class='page doc' id=doc>{ShowBody(page.Body)}</article></div>";
         var html = $$"""
             <!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>
             <title>{{System.Net.WebUtility.HtmlEncode(page.Title)}} · Quetta Ride</title>
@@ -170,7 +168,7 @@ public static partial class SiteDesk
             .hero p{margin:.3rem 0 1rem;color:#3d5160}
             .actions{display:flex;gap:.6rem;justify-content:center;flex-wrap:wrap}
             .actions a{color:#fff;text-decoration:none;border-radius:999px;padding:.55rem 1rem;font-weight:750}
-            .get{background:#1f8a4d}.call{background:#2457c5}
+            .get{background:#1f8a4d}.call{background:#2457c5}.pdf{background:#0b6643}
             .services{width:min(640px,94vw);margin:1rem auto;display:grid;grid-template-columns:1fr;gap:.8rem}
             .pick{position:relative;display:flex;flex-direction:column;align-items:center;text-align:center;text-decoration:none;color:#14324a;border-radius:1.25rem;padding:1.15rem 1rem 1.25rem;min-height:168px;box-shadow:0 10px 24px #12345c18;border:1px solid #ffffffcc}
             .pick img{width:min(220px,70%);height:96px;object-fit:contain;display:block}
@@ -183,8 +181,20 @@ public static partial class SiteDesk
             .steps{width:min(980px,94vw);margin:0 auto 1rem;display:flex;gap:.5rem;justify-content:center;flex-wrap:wrap}
             .steps span{background:rgba(255,255,255,.9);border-radius:999px;padding:.45rem .8rem;font-weight:700}
             .steps i{display:inline-grid;place-items:center;width:1.4rem;height:1.4rem;border-radius:50%;background:#1f8a4d;color:#fff;font-style:normal;margin-right:.3rem}
-            article.page{width:min(820px,92vw);margin:1rem auto;background:rgba(255,255,255,.94);border-radius:1rem;padding:1.1rem 1.2rem}
-            article.page img{max-width:100%;height:auto} article.page table{width:100%;border-collapse:collapse} article.page td,article.page th{border:1px solid #d7e2ea;padding:.35rem .5rem} article.page [dir=rtl]{text-align:right}
+            article.page{width:min(920px,94vw);margin:0;background:rgba(255,255,255,.96);border-radius:1rem;padding:1.2rem 1.35rem;overflow-wrap:anywhere}
+            article.doc img{max-width:100%;height:auto}
+            article.doc h1,article.doc h2,article.doc h3{color:#0b3b2e;line-height:1.25;margin:1.05rem 0 .4rem}
+            article.doc h1{font-size:1.45rem} article.doc h2{font-size:1.2rem;border-bottom:2px solid #0b6643;padding-bottom:.2rem} article.doc h3{font-size:1.05rem}
+            article.doc p{margin:.45rem 0} article.doc ul,article.doc ol{margin:.35rem 0 .7rem 1.2rem} article.doc li{margin:.2rem 0}
+            article.doc table{width:100%;border-collapse:collapse;margin:.7rem 0;background:#fff}
+            article.doc td,article.doc th{border:1px solid #b7cfc4;padding:.45rem .55rem;vertical-align:top}
+            article.doc th{background:#0b6643;color:#fff;text-align:left}
+            article.doc blockquote{margin:.6rem 0;padding:.55rem .75rem;background:#fff4f4;border-left:4px solid #b91c1c}
+            article.doc [dir=rtl]{text-align:right}
+            .docwrap{width:min(1100px,96vw);margin:1rem auto;display:grid;grid-template-columns:220px minmax(0,1fr);gap:1rem;align-items:start}
+            .toc{position:sticky;top:.6rem;background:rgba(255,255,255,.94);border-radius:1rem;padding:.8rem .9rem}
+            .toc a{display:block;color:#0b6643;text-decoration:none;font-size:.86rem;font-weight:650;padding:.28rem 0;border-top:1px solid #e6f0ea}
+            .toc strong{display:block;margin-bottom:.35rem;color:#14324a}
             footer{background:#14724a;color:#fff;padding:.8rem 5vw;display:flex;justify-content:space-between;gap:1rem;flex-wrap:wrap;align-items:center}
             footer a{color:#fff}
             .apps{display:flex;gap:.7rem}
@@ -194,6 +204,8 @@ public static partial class SiteDesk
             .bar nav.open{display:flex}
             .bar{flex-wrap:wrap}
             .services{grid-template-columns:1fr}
+            .docwrap{grid-template-columns:1fr}
+            .toc{position:static}
             .pick{min-height:132px}
             h1{font-size:1.25rem}
             }
@@ -203,8 +215,23 @@ public static partial class SiteDesk
             <button class=lang type=button onclick="document.documentElement.lang=document.documentElement.lang=='ur'?'en':'ur';document.documentElement.dir=document.documentElement.lang=='ur'?'rtl':'ltr'">اردو</button></header>
             <section class=hero><h1>{{System.Net.WebUtility.HtmlEncode(page.Home ? "Quetta Ride — Rides & deliveries across Quetta" : page.Title)}}</h1>
             <p>{{intro}}</p>
-            <div class=actions><a class=get href='/downloads/QuettaRide-Customer.apk'>Download app</a>{{call}}</div></section>
+            <div class=actions><a class=get href='/downloads/QuettaRide-Customer.apk'>Download app</a>{{call}}{{pdf}}</div></section>
             {{homeBand}}
+            <script>
+            (function(){
+              var doc=document.getElementById('doc'), toc=document.getElementById('toc');
+              if(!doc||!toc) return;
+              var heads=doc.querySelectorAll('h1,h2,h3');
+              if(!heads.length){ toc.remove(); return; }
+              toc.innerHTML='<strong>On this page</strong>';
+              heads.forEach(function(h,i){
+                if(!h.id) h.id='s'+i;
+                var a=document.createElement('a');
+                a.href='#'+h.id; a.textContent=h.textContent.trim();
+                toc.appendChild(a);
+              });
+            })();
+            </script>
             <footer><span>{{System.Net.WebUtility.HtmlEncode(book.Office)}}{{(phone.Length==0?"":" · "+System.Net.WebUtility.HtmlEncode(phone))}}</span>
             <span class=apps><a href='/downloads/QuettaRide-Customer.apk'>Customer app</a><a href='/downloads/QuettaRide-Rider.apk'>Rider app</a>{{footerLinks}}</span></footer>
             """;
@@ -236,6 +263,68 @@ public static partial class SiteDesk
             }
         }
         return html.ToString();
+    }
+
+    public static IResult PublicPdf(string slug)
+    {
+        var book = Load();
+        var page = book.Pages.FirstOrDefault(p => p.Slug == slug);
+        if (page == null) return Results.NotFound();
+        var phone = string.Join(" | ", new[] { book.Phone, book.Toll }.Where(x => !string.IsNullOrWhiteSpace(x)));
+        var pdf = LetterPdf.Document(page.Title, book.Office, TextBlocks(page.Body), phone, "www.quettaride.com");
+        return Results.File(pdf, "application/pdf", "quetta-ride-" + page.Slug + ".pdf");
+    }
+
+    static string HomeCards(SiteBook book)
+    {
+        var cards = book.Cards is { Count: > 0 } ? book.Cards : DefaultCards();
+        var html = new StringBuilder("<section class=services>");
+        foreach (var card in cards)
+        {
+            if (string.IsNullOrWhiteSpace(card.Title)) continue;
+            var tone = card.Tone is "rick" or "car" or "van" ? card.Tone : "bike";
+            var mark = tone == "car" ? "<i class=tick>✓</i>" : "<i class=chev>›</i>";
+            var image = string.IsNullOrWhiteSpace(card.Image) ? "/vehicle-bike.png" : card.Image;
+            if (!image.StartsWith('/') && !image.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) image = "/vehicle-bike.png";
+            html.Append($"<a class='pick {tone}' href='{System.Net.WebUtility.HtmlEncode(CardHref(card.Link))}'><img src='{System.Net.WebUtility.HtmlEncode(image)}' alt=''><b>{System.Net.WebUtility.HtmlEncode(card.Title)}</b><small>{System.Net.WebUtility.HtmlEncode(card.Line)}</small>{mark}</a>");
+        }
+        html.Append("</section><section class=steps><span><i>1</i> Choose ride or parcel</span><span><i>2</i> Track live in Quetta</span><span><i>3</i> Safe arrival and easy pay</span></section>");
+        return html.ToString();
+    }
+
+    internal static List<HomeCard> DefaultCards() =>
+    [
+        new() { Title = "Bike", Line = "[fast rides & parcels]", Image = "/vehicle-bike.png", Tone = "bike", Link = "services" },
+        new() { Title = "Rickshaw", Line = "[city travel & delivery]", Image = "/vehicle-rick.png", Tone = "rick", Link = "services" },
+        new() { Title = "Car", Line = "[comfortable rides]", Image = "/vehicle-eco.png", Tone = "car", Link = "services" },
+        new() { Title = "Cargo Van", Line = "[heavy goods]", Image = "/vehicle-van.png", Tone = "van", Link = "services" }
+    ];
+
+    static string CardHref(string? link)
+    {
+        link = (link ?? "").Trim();
+        if (link.Equals("app", StringComparison.OrdinalIgnoreCase)) return "/downloads/QuettaRide-Customer.apk";
+        if (link.Equals("rider", StringComparison.OrdinalIgnoreCase)) return "/downloads/QuettaRide-Rider.apk";
+        if (link.StartsWith("https://", StringComparison.OrdinalIgnoreCase) || link.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || link.StartsWith('/')) return link;
+        if (link.Length == 0) return "/p/services";
+        return "/p/" + Uri.EscapeDataString(link);
+    }
+
+    static string ShowBody(string? html)
+    {
+        html ??= "";
+        if (!html.Contains('<'))
+            return string.Concat(html.Replace("\r", "").Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(line => "<p>" + System.Net.WebUtility.HtmlEncode(line.Trim()) + "</p>"));
+        return html;
+    }
+
+    public static List<string> TextBlocks(string? html)
+    {
+        var text = System.Text.RegularExpressions.Regex.Replace(html ?? "", @"</(p|div|h1|h2|h3|li|tr|blockquote)>", "\n", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        text = System.Text.RegularExpressions.Regex.Replace(text, @"<br\s*/?>", "\n", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        text = System.Text.RegularExpressions.Regex.Replace(text, "<[^>]+>", "");
+        text = System.Net.WebUtility.HtmlDecode(text).Replace('\r', '\n');
+        return text.Split('\n').Select(line => System.Text.RegularExpressions.Regex.Replace(line, @"[ \t]+", " ").Trim()).Where(line => line.Length > 0).ToList();
     }
 }
 
@@ -328,6 +417,8 @@ public static partial class AdminEndpoints
                 font_size_formats:'12px 14px 16px 18px 24px 32px',
                 content_style:'body{font-family:Segoe UI,Noto Nastaliq Urdu,sans-serif;font-size:16px;line-height:1.5}',
                 paste_preprocess:function(editor,args){ args.content=(args.content||'').replace(/<\/?o:p>/gi,'').replace(/\s*mso-[^:;\"']+:[^;\"']+;?/gi,'').replace(/<!--[\s\S]*?-->/g,''); },
+                paste_webkit_styles:'color font-size font-weight font-style text-decoration background-color text-align border',
+                valid_styles:{'*':'color,background-color,background,font-size,font-weight,font-style,text-decoration,text-align,border,border-color,border-width,border-style,padding,width,vertical-align'},
                 statusbar:true,
                 elementpath:false,
                 promotion:false,
@@ -359,7 +450,7 @@ public static partial class AdminEndpoints
             "<label>Footer<textarea name=footer rows=4>" + E(book.Footer) + "</textarea></label>" +
             Check("enforce", "Block rides outside the marked service area. Leave this off while you are on trial.", book.EnforceAreas) +
             Slide(1) + Slide(2) + Slide(3);
-        return ConsolePage(ctx, "Manage Public Website Pages", "Write the public site here. The box supports headings, fonts, sizes, colours, lists, links, tables and images.",
+        return ConsolePage(ctx, "Manage Public Website Pages", "Write the public site here. Paste from Word, then save. Headings, colours, tables and lists stay on the public page.",
             "<p class=crumb>Configuration / Public pages</p>" +
             "<div class=wp-desk><nav class=wp-pages aria-label=Pages>" + pageList + "</nav><div class='panel wp-editor'>" +
             Form("/admin/site", Token(ctx, af), fields, "Save and publish page", "composer-form") +
@@ -396,8 +487,67 @@ public static partial class AdminEndpoints
             </script>
             """ +
             editor +
-            "</div></div><details class=add-box><summary>Letterhead, header and slider</summary>" +
+            "</div></div>" + CardEditor(ctx, af, book) + "<details class=add-box><summary>Letterhead, header and slider</summary>" +
             Form("/admin/site", Token(ctx, af), Hidden("letter", "1") + letter, "Save letterhead") + "</details>");
+    }
+
+    static string CardEditor(HttpContext ctx, IAntiforgery af, SiteBook book)
+    {
+        var cards = book.Cards is { Count: > 0 } ? book.Cards : SiteDesk.DefaultCards();
+        var body = new StringBuilder("<p class=field-hint>These are the Bike, Rickshaw and Car cards on the home page. Opens is a page address such as services or terms. Type app only if that card should download the customer app, or rider for the rider app. Upload a new icon or keep the current picture.</p>");
+        for (int i = 0; i < 4; i++)
+        {
+            var card = i < cards.Count ? cards[i] : new HomeCard();
+            var tone = card.Tone is "rick" or "car" or "van" ? card.Tone : "bike";
+            body.Append("<div class=file-grid>" +
+                Optional("card" + i + "title", "Card " + (i + 1) + " title", card.Title) +
+                Optional("card" + i + "line", "Card " + (i + 1) + " line", card.Line) +
+                Optional("card" + i + "link", "Opens", string.IsNullOrWhiteSpace(card.Link) ? "services" : card.Link) +
+                $"<label>Colour<select name=card{i}tone><option value=bike{(tone=="bike"?" selected":"")}>Green</option><option value=rick{(tone=="rick"?" selected":"")}>Cream</option><option value=car{(tone=="car"?" selected":"")}>Pink</option><option value=van{(tone=="van"?" selected":"")}>Mint</option></select></label>" +
+                Optional("card" + i + "image", "Current icon address", card.Image) +
+                $"<label>New icon<input type=file name=cardfile{i} accept='image/jpeg,image/png,image/webp,image/gif'></label></div>");
+        }
+        return "<details class=add-box open><summary>Home service cards</summary>" +
+            "<form class=rider-file action='/admin/site' method=post enctype=multipart/form-data>" + Token(ctx, af) + Hidden("cards", "1") + body +
+            "<button type=submit>Save home cards</button></form></details>";
+    }
+
+    static async Task<IResult> SaveHomeCards(HttpContext ctx, SiteBook book)
+    {
+        var form = await ctx.Request.ReadFormAsync();
+        var next = new List<HomeCard>();
+        for (int i = 0; i < 4; i++)
+        {
+            var title = form["card" + i + "title"].ToString().Trim();
+            if (title.Length == 0) continue;
+            if (title.Length > 40) title = title[..40];
+            var line = form["card" + i + "line"].ToString().Trim();
+            if (line.Length > 80) line = line[..80];
+            var link = form["card" + i + "link"].ToString().Trim();
+            if (link.Length > 180) link = link[..180];
+            var tone = form["card" + i + "tone"].ToString();
+            if (tone is not ("bike" or "rick" or "car" or "van")) tone = "bike";
+            var image = form["card" + i + "image"].ToString().Trim();
+            var upload = form.Files.GetFile("cardfile" + i);
+            if (upload is { Length: > 0 })
+            {
+                if (upload.Length > 2_000_000) throw new RuleError("Use an icon under 2 MB.", 400);
+                var ext = upload.ContentType switch { "image/jpeg" => ".jpg", "image/png" => ".png", "image/webp" => ".webp", "image/gif" => ".gif", _ => "" };
+                if (ext.Length == 0) throw new RuleError("Use a JPEG, PNG, WebP or GIF icon.", 400);
+                if (string.IsNullOrEmpty(SiteDesk.MediaFolder)) throw new RuleError("Image storage is not ready.", 500);
+                Directory.CreateDirectory(SiteDesk.MediaFolder);
+                var name = "card-" + Guid.NewGuid().ToString("N") + ext;
+                await using (var stream = File.Create(Path.Combine(SiteDesk.MediaFolder, name)))
+                    await upload.CopyToAsync(stream);
+                image = "/site-media/" + name;
+            }
+            if (image.Length > 0 && !image.StartsWith('/') && !image.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+                throw new RuleError("An icon address must start with / or https://.", 400);
+            next.Add(new HomeCard { Title = title, Line = line, Image = image, Tone = tone, Link = link });
+        }
+        book.Cards = next;
+        SiteDesk.Save(book);
+        return Results.Redirect("/admin/site");
     }
 
     static async Task<IResult> SavePageOrder(HttpContext ctx)
@@ -437,6 +587,7 @@ public static partial class AdminEndpoints
         if (!StaffAccess.Has(ctx.User, "settings")) return Results.Forbid();
         var form = await ctx.Request.ReadFormAsync();
         var book = SiteDesk.Load();
+        if (form["cards"] == "1") return await SaveHomeCards(ctx, book);
         if (form["letter"] == "1")
         {
             book.Office = form["office"].ToString().Trim();
@@ -570,29 +721,33 @@ public static partial class AdminEndpoints
                 DocRow("bike", "Vehicle registration book") + DocRow("photo", "Rider photo") + "</tbody></table>";
             var service = string.Concat(new (string, string)[] { ("", "Bike / Rickshaw / Car"), ("Bike", "Bike"), ("Rickshaw", "Rickshaw"), ("Car", "Car-Eco"), ("CarBusiness", "Car-AC"), ("Cargo", "Cargo") }
                 .Select(o => $"<option value='{o.Item1}'{(file.Service==o.Item1?" selected":"")}>{o.Item2}</option>"));
-            var fields = "<div class=file-grid>" + Hidden("id", riderId) +
-                Optional("father", "Father name" + Need("father", file.FatherName), file.FatherName) +
-                Optional("cnic", "CNIC (13 digits)" + Need("cnic", file.Cnic), file.Cnic) +
-                Optional("address", "Address" + Need("address", file.Address), file.Address) +
-                Optional("phone2", "Second phone" + Need("phone2", file.Phone2), file.Phone2) +
-                Select("phone2kind", "Second number is for", ["Same", "Call", "WhatsApp"], string.IsNullOrEmpty(file.Phone2Kind) ? "Same" : file.Phone2Kind) +
-                $"<label{(required.Contains("service") && string.IsNullOrWhiteSpace(file.Service) ? " class=missing" : "")}>Type of service{(required.Contains("service") && string.IsNullOrWhiteSpace(file.Service) ? " <b class=miss>MISSING</b>" : "")}<select name=service>{service}</select></label>" +
-                Optional("licence", "Licence number" + Need("licence", file.Licence), file.Licence) +
-                Optional("from", "Licence start" + Need("from", file.LicenceFrom), file.LicenceFrom, "date") +
-                Optional("to", "Licence expiry" + Need("to", file.LicenceTo), file.LicenceTo, "date") +
-                Optional("by", "Issued by" + Need("by", file.LicenceBy), file.LicenceBy) +
-                Optional("home", "Home address" + Need("home", file.Home), file.Home) +
-                Optional("email", "Email" + Need("email", file.Email), file.Email) +
-                Optional("signed", "Typed signature", file.SignedName) +
-                Optional("password", "New password", "", "password") + Optional("confirm", "Confirm password", "", "password") +
-                "</div>" + Check("delivery", "Also does delivery", file.AlsoDelivery) + Check("agreed", "Agreed to the terms", file.Agreed);
+            string Section(string title, string inner) => $"<section class=file-section><h3>{title}</h3><div class=file-grid>{inner}</div></section>";
+            var fields = Hidden("id", riderId) +
+                Section("Personal and contact",
+                    Optional("father", "Father name" + Need("father", file.FatherName), file.FatherName) +
+                    Optional("cnic", "CNIC (13 digits)" + Need("cnic", file.Cnic), file.Cnic) +
+                    Optional("email", "Email" + Need("email", file.Email), file.Email) +
+                    Optional("phone2", "Second phone" + Need("phone2", file.Phone2), file.Phone2) +
+                    Select("phone2kind", "Second number is for", ["Same", "Call", "WhatsApp"], string.IsNullOrEmpty(file.Phone2Kind) ? "Same" : file.Phone2Kind) +
+                    $"<label class=span-2{(required.Contains("address") && string.IsNullOrWhiteSpace(file.Address) ? " missing" : "")}>Mailing address{(required.Contains("address") && string.IsNullOrWhiteSpace(file.Address) ? " <b class=miss>MISSING</b>" : "")}<input name=address value='{E(file.Address)}'></label>" +
+                    $"<label class=span-2{(required.Contains("home") && string.IsNullOrWhiteSpace(file.Home) ? " missing" : "")}>Home address{(required.Contains("home") && string.IsNullOrWhiteSpace(file.Home) ? " <b class=miss>MISSING</b>" : "")}<input name=home value='{E(file.Home)}'></label>") +
+                Section("Service and licence",
+                    $"<label{(required.Contains("service") && string.IsNullOrWhiteSpace(file.Service) ? " class=missing" : "")}>Type of service{(required.Contains("service") && string.IsNullOrWhiteSpace(file.Service) ? " <b class=miss>MISSING</b>" : "")}<select name=service>{service}</select></label>" +
+                    Optional("licence", "Licence number" + Need("licence", file.Licence), file.Licence) +
+                    Optional("by", "Issued by" + Need("by", file.LicenceBy), file.LicenceBy) +
+                    Optional("from", "Licence start" + Need("from", file.LicenceFrom), file.LicenceFrom, "date") +
+                    Optional("to", "Licence expiry" + Need("to", file.LicenceTo), file.LicenceTo, "date")) +
+                Section("Agreement and password",
+                    Optional("signed", "Typed signature", file.SignedName) +
+                    Optional("password", "New password", "", "password") + Optional("confirm", "Confirm password", "", "password")) +
+                "<div class=file-checks>" + Check("delivery", "Also does delivery", file.AlsoDelivery) + Check("agreed", "Agreed to the terms", file.Agreed) + "</div>" +
+                $"<div class=form-actions><a class='action tone-navy' href='/admin/rider-files/{riderId}/agreement'>Download agreement PDF</a><button type=submit>Save rider file</button></div>";
             body.Append(Panel("Mandatory field rules",
                 Form("/admin/rider-files/required", Token(ctx, af), Hidden("id", riderId) + "<p class=note-box>Tick a field to make it mandatory. An empty mandatory field stays red.</p><div class=req-grid>" + ticks + "</div>", "Save mandatory fields")));
             body.Append(Panel(chosen.Name + " · rider file",
                 "<h3>Uploaded files</h3><p class=note-box>A missing file is marked until the rider or the office uploads it. App upload can be turned off in the document rules above.</p>" + uploads +
                 "<p class=note-box>Leave the password blank to keep the current one. A rider signs in with this password. There is no SMS code.</p>" +
-                Form("/admin/rider-files", Token(ctx, af), fields, "Save rider file") +
-                $"<p><a class=action href='/admin/rider-files/{riderId}/agreement'>Download agreement PDF</a></p>"));
+                "<form class='rider-file' action='/admin/rider-files' method=post>" + Token(ctx, af) + fields + "</form>"));
         }
         return ConsolePage(ctx, "Rider files", "Search, filter and print. The PDF uses the Quetta Ride letterhead.", body.ToString());
     }
@@ -726,18 +881,19 @@ public static partial class AdminEndpoints
         SiteDesk.Riders().TryGetValue(id.ToString(), out var file);
         file ??= new RiderFile();
         var book = SiteDesk.Load();
-        var terms = book.Pages.FirstOrDefault(p => p.Slug == "terms")?.Body ?? "";
-        var plain = System.Net.WebUtility.HtmlDecode(System.Text.RegularExpressions.Regex.Replace(terms, "<[^>]+>", " "));
-        var rows = new[]
+        var terms = SiteDesk.TextBlocks(book.Pages.FirstOrDefault(p => p.Slug == "terms")?.Body);
+        var phone2 = string.Join(" ", new[] { file.Phone2, file.Phone2Kind }.Where(x => !string.IsNullOrWhiteSpace(x)));
+        var licenceWhen = string.Join(" · ", new[] { string.IsNullOrWhiteSpace(file.LicenceTo) ? "" : "to " + file.LicenceTo, file.LicenceBy }.Where(x => !string.IsNullOrWhiteSpace(x)));
+        var facts = new (string, string)[]
         {
-            new[] { "Name", rider.Name }, new[] { "Phone", rider.Phone }, new[] { "Father", file.FatherName },
-            new[] { "Address", file.Address }, new[] { "Second phone", file.Phone2 + " " + file.Phone2Kind }, new[] { "Service", file.Service }, new[] { "Licence", file.Licence },
-            new[] { "Licence dates", file.LicenceFrom + " to " + file.LicenceTo }, new[] { "Issued by", file.LicenceBy },
-            new[] { "Home", file.Home }, new[] { "Also delivery", file.AlsoDelivery ? "Yes" : "No" },
-            new[] { "Agreed", file.Agreed ? "Yes" : "No" }, new[] { "Signed", file.SignedName },
-            new[] { "Date", DateTime.UtcNow.AddHours(5).ToString("yyyy-MM-dd") }, new[] { "Terms", plain }
+            ("Full name", rider.Name), ("Primary phone", rider.Phone),
+            ("Father's name", file.FatherName), ("WhatsApp / alt", phone2),
+            ("Service", string.IsNullOrWhiteSpace(file.Service) ? "Bike" : file.Service), ("Delivery", file.AlsoDelivery ? "Yes" : "No"),
+            ("Licence no.", file.Licence), ("Valid / issuer", licenceWhen),
+            ("Mailing address", file.Address), ("Home address", file.Home),
+            ("Email", file.Email), ("CNIC", file.Cnic)
         };
-        var pdf = LetterPdf.Build("Rider agreement", rider.Name, ["Item", "Detail"], rows, book.Office, book.Phone, "Generated by Quetta Ride Admin");
+        var pdf = LetterPdf.Agreement("Rider agreement", rider.Name, facts, terms, file.SignedName, file.Agreed ? "Yes" : "No", DateTime.UtcNow.AddHours(5).ToString("yyyy-MM-dd"), book.Office, book.Phone);
         return Results.File(pdf, "application/pdf", "quetta-ride-agreement.pdf");
     }
 

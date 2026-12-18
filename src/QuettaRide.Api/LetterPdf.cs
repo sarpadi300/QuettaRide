@@ -214,6 +214,126 @@ public static class LetterPdf
         return b.ToString();
     }
 
+    public static byte[] Document(string title, string subtitle, IReadOnlyList<string> paragraphs, string phone, string site)
+    {
+        var lines = new List<(string Text, bool Head)>();
+        foreach (var paragraph in paragraphs)
+            foreach (var (text, head) in WrapWords(paragraph, 92))
+                lines.Add((text, head));
+        return Story(title, subtitle, lines, phone, site);
+    }
+
+    public static byte[] Agreement(string title, string who, IReadOnlyList<(string Label, string Value)> facts, IReadOnlyList<string> clauses, string signed, string agreed, string date, string office, string phone)
+    {
+        var lines = new List<(string Text, bool Head)>();
+        lines.Add(("RIDER AND SERVICE DETAILS", true));
+        for (int i = 0; i < facts.Count; i += 2)
+        {
+            var left = Fact(facts[i]);
+            var right = i + 1 < facts.Count ? Fact(facts[i + 1]) : "";
+            if (left.Length > 52 || right.Length > 52)
+            {
+                lines.Add((left, false));
+                if (right.Length > 0) lines.Add((right, false));
+            }
+            else lines.Add((left.PadRight(54) + right, false));
+        }
+        lines.Add(("TERMS AND CONDITIONS", true));
+        if (clauses.Count == 0) lines.Add(("The office has not published the terms page yet.", false));
+        foreach (var clause in clauses)
+            foreach (var (text, head) in WrapWords(clause, 92))
+                lines.Add((text, head));
+        lines.Add(("ACCEPTANCE", true));
+        lines.Add(($"Signed by {Blank(signed)}    Agreed: {agreed}    Date: {date}", false));
+        lines.Add((string.IsNullOrWhiteSpace(office) ? "Quetta Ride" : office, false));
+        return Story(title, who, lines, phone, "www.quettaride.com");
+    }
+
+    static string Fact((string Label, string Value) row) => row.Label + ": " + Blank(row.Value);
+    static string Blank(string? value) => string.IsNullOrWhiteSpace(value) ? "-" : value.Trim();
+
+    static IEnumerable<(string Text, bool Head)> WrapWords(string value, int width)
+    {
+        var clean = new string((value ?? "").Select(c => c is '\n' or '\r' or '\t' ? ' ' : c).ToArray()).Trim();
+        if (clean.Length == 0) yield break;
+        var line = "";
+        var first = true;
+        foreach (var word in clean.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var piece = word;
+            while (piece.Length > width)
+            {
+                if (line.Length > 0) { yield return (line, first); first = false; line = ""; }
+                yield return (piece[..width], first);
+                first = false;
+                piece = piece[width..];
+            }
+            if (piece.Length == 0) continue;
+            if (line.Length == 0) line = piece;
+            else if (line.Length + 1 + piece.Length <= width) line += " " + piece;
+            else { yield return (line, first); first = false; line = piece; }
+        }
+        if (line.Length > 0) yield return (line, first);
+    }
+
+    static byte[] Story(string title, string subtitle, List<(string Text, bool Head)> lines, string phone, string site)
+    {
+        var pages = new List<string>();
+        var page = new StringBuilder();
+        float y = Open(page, title, subtitle, phone, site);
+        foreach (var line in lines)
+        {
+            float need = line.Head ? 22 : 13;
+            if (y - need < 64)
+            {
+                pages.Add(page.ToString());
+                page.Clear();
+                y = Open(page, title + " (continued)", subtitle, phone, site);
+            }
+            if (line.Head)
+            {
+                y -= 8;
+                page.Append("0.04 0.40 0.26 rg 36 ").Append((y - 4).ToString("0", CultureInfo.InvariantCulture)).Append(" 523 15 re f\n1 1 1 rg\n");
+                Text(page, 44, y, 9, Clean(line.Text));
+                page.Append("0.08 0.16 0.14 rg\n");
+                y -= 16;
+            }
+            else
+            {
+                Text(page, 40, y, 9, Clean(line.Text));
+                y -= 12;
+            }
+        }
+        pages.Add(page.ToString());
+        for (int i = 0; i < pages.Count; i++)
+        {
+            var foot = new StringBuilder(pages[i]);
+            foot.Append("0.04 0.42 0.27 rg 200 16 195 18 re f\n1 1 1 rg\n");
+            Text(foot, 236, 21, 8, "Page " + (i + 1) + " of " + pages.Count);
+            pages[i] = foot.ToString();
+        }
+        return Assemble(pages);
+    }
+
+    static float Open(StringBuilder b, string title, string subtitle, string phone, string site)
+    {
+        if (FullSheet())
+        {
+            b.Append("q 595 0 0 842 0 0 cm /Im0 Do Q\n");
+            b.Append("1 1 1 rg 118 688 360 46 re f\n");
+            b.Append("0.10 0.45 0.32 RG 1.2 w 118 688 360 46 re S\n");
+            b.Append("0.07 0.16 0.14 rg\n");
+            Text(b, 132, 712, 12, Clean(title.ToUpperInvariant()));
+            Text(b, 132, 696, 8, Clean(subtitle));
+            return 656;
+        }
+        b.Append("0.04 0.40 0.26 rg 28 800 539 26 re f\n1 1 1 rg\n");
+        Text(b, 40, 808, 13, Clean(title));
+        b.Append("0.08 0.16 0.14 rg\n");
+        Text(b, 40, 784, 9, Clean(subtitle + (string.IsNullOrWhiteSpace(phone) ? "" : "   Tel " + phone) + "   " + site));
+        return 760;
+    }
+
     static byte[] Assemble(List<string> pages)
     {
         var objects = new List<byte[]>();

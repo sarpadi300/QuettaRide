@@ -121,6 +121,7 @@ SiteDesk.MediaFolder=Path.Combine(app.Environment.WebRootPath,"site-media");
 LetterPdf.Backdrop=Path.Combine(app.Environment.WebRootPath,"quetta-day.jpg");
 LetterPdf.Sheet=Path.Combine(app.Environment.WebRootPath,"letterhead.jpg");
 app.MapGet("/",()=>SiteDesk.Public(null));
+app.MapGet("/p/{slug}/pdf",(string slug)=>SiteDesk.PublicPdf(slug));
 app.MapGet("/p/{slug}",(string slug)=>SiteDesk.Public(slug));
 app.MapGet("/map",MapPage.Render);
 app.MapGet("/test", TestPage.Render);
