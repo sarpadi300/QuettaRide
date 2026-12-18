@@ -2,6 +2,7 @@ using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.EntityFrameworkCore;
 
@@ -147,9 +148,21 @@ public static partial class SiteDesk
         var phone = string.Join(" | ", new[] { book.Phone, book.Toll }.Where(x => !string.IsNullOrWhiteSpace(x)));
         var call = string.IsNullOrWhiteSpace(book.Phone) ? "" : $"<a class=call href='tel:{System.Net.WebUtility.HtmlEncode(book.Phone)}'>Call office: {System.Net.WebUtility.HtmlEncode(book.Phone)}</a>";
         var pdf = page.Home ? "" : $"<a class=pdf href='/p/{Uri.EscapeDataString(page.Slug)}/pdf'>Download official PDF</a>";
-        var intro = System.Net.WebUtility.HtmlEncode(Plain(page.Body));
-        if (intro.Length == 0) intro = System.Net.WebUtility.HtmlEncode(book.Header);
-        var homeBand = page.Home ? HomeCards(book) : $"<div class=docwrap><nav class=toc id=toc aria-label='On this page'></nav><article class='page doc' id=doc>{ShowBody(page.Body)}</article></div>";
+        string intro, pills, homeBand;
+        if (page.Home)
+        {
+            intro = H(Plain(page.Body));
+            if (intro.Length == 0) intro = H(book.Header);
+            pills = "";
+            homeBand = HomeCards(book);
+        }
+        else
+        {
+            var view = Present(page.Title, page.Body);
+            intro = view.Subtitle;
+            pills = view.Pills.Length == 0 ? "" : "<div class=pills>" + view.Pills + "</div>";
+            homeBand = view.Html;
+        }
         var html = $$"""
             <!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>
             <title>{{System.Net.WebUtility.HtmlEncode(page.Title)}} · Quetta Ride</title>
@@ -162,10 +175,13 @@ public static partial class SiteDesk
             .drop{position:relative}.drop summary{cursor:pointer;list-style:none}.drop summary::-webkit-details-marker{display:none}
             .drop a{display:block;margin-top:.25rem}
             .lang{margin-left:auto;background:none;border:0;font-weight:700;color:#1d3c4f;cursor:pointer}
-            .hero{width:min(920px,92vw);margin:1.2rem auto 0;background:rgba(255,255,255,.9);border-radius:1.1rem;border-top:5px solid #1f8a4d;box-shadow:0 12px 30px #12345c24;padding:1.3rem 1.2rem 1.1rem;text-align:center}
-            .hero:before{content:'';display:block;height:5px;margin:-1.3rem -1.2rem 1rem;border-radius:1.1rem 1.1rem 0 0;background:linear-gradient(90deg,#1f8a4d 50%,#d4a24a 50%)}
-            h1{margin:.2rem 0;font-size:1.7rem}
-            .hero p{margin:.3rem 0 1rem;color:#3d5160}
+            .hero{width:min(960px,94vw);margin:1.1rem auto 0;background:#fff;border:1px solid #e2e8f0;border-radius:16px;box-shadow:0 10px 28px #0f172a14;padding:0 28px 26px;text-align:center;overflow:hidden}
+            .hero:before{content:'';display:block;height:6px;margin:0 -28px 22px;background:linear-gradient(90deg,#0b6643 65%,#d4af37 35%)}
+            h1{margin:0 0 8px;font-size:1.85rem;font-weight:800;color:#0f172a}
+            .hero p{color:#475569;font-size:.98rem;max-width:720px;margin:0 auto 14px;line-height:1.5}
+            .pills{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:0 0 16px}
+            .pills span{background:#f1f8f5;color:#0b6643;border:1px solid #cce3d8;border-radius:999px;padding:5px 12px;font-size:.82rem}
+            .pills b{font-weight:750}
             .actions{display:flex;gap:.6rem;justify-content:center;flex-wrap:wrap}
             .actions a{color:#fff;text-decoration:none;border-radius:999px;padding:.55rem 1rem;font-weight:750}
             .get{background:#1f8a4d}.call{background:#2457c5}.pdf{background:#0b6643}
@@ -183,18 +199,23 @@ public static partial class SiteDesk
             .steps i{display:inline-grid;place-items:center;width:1.4rem;height:1.4rem;border-radius:50%;background:#1f8a4d;color:#fff;font-style:normal;margin-right:.3rem}
             article.page{width:min(920px,94vw);margin:0;background:rgba(255,255,255,.96);border-radius:1rem;padding:1.2rem 1.35rem;overflow-wrap:anywhere}
             article.doc img{max-width:100%;height:auto}
-            article.doc h1,article.doc h2,article.doc h3{color:#0b3b2e;line-height:1.25;margin:1.05rem 0 .4rem}
-            article.doc h1{font-size:1.45rem} article.doc h2{font-size:1.2rem;border-bottom:2px solid #0b6643;padding-bottom:.2rem} article.doc h3{font-size:1.05rem}
+            article.doc h1,article.doc h2,article.doc h3{color:#0b6643;line-height:1.3;margin:1rem 0 .45rem}
+            article.doc h1{font-size:1.35rem} article.doc h2{font-size:1.12rem} article.doc h3{font-size:1.02rem}
             article.doc p{margin:.45rem 0} article.doc ul,article.doc ol{margin:.35rem 0 .7rem 1.2rem} article.doc li{margin:.2rem 0}
             article.doc table{width:100%;border-collapse:collapse;margin:.7rem 0;background:#fff}
             article.doc td,article.doc th{border:1px solid #b7cfc4;padding:.45rem .55rem;vertical-align:top}
             article.doc th{background:#0b6643;color:#fff;text-align:left}
             article.doc blockquote{margin:.6rem 0;padding:.55rem .75rem;background:#fff4f4;border-left:4px solid #b91c1c}
             article.doc [dir=rtl]{text-align:right}
-            .docwrap{width:min(1100px,96vw);margin:1rem auto;display:grid;grid-template-columns:220px minmax(0,1fr);gap:1rem;align-items:start}
-            .toc{position:sticky;top:.6rem;background:rgba(255,255,255,.94);border-radius:1rem;padding:.8rem .9rem}
-            .toc a{display:block;color:#0b6643;text-decoration:none;font-size:.86rem;font-weight:650;padding:.28rem 0;border-top:1px solid #e6f0ea}
-            .toc strong{display:block;margin-bottom:.35rem;color:#14324a}
+            .read{width:min(960px,94vw);margin:18px auto 32px;background:#fff;border:1px solid #e2e8f0;border-radius:16px;box-shadow:0 10px 28px #0f172a14;padding:28px 34px 32px;color:#1e293b;line-height:1.7}
+            .kicker{margin:0 0 14px;padding-bottom:12px;border-bottom:1px solid #e2e8f0;color:#334155;font-size:.8rem;letter-spacing:.04em;font-weight:750}
+            .jumps{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px}
+            .jumps a{text-decoration:none;color:#0b6643;background:#f4fbf7;border:1px solid #d5ebe1;border-radius:999px;padding:4px 10px;font-size:.8rem;font-weight:700}
+            .clause{padding:0 0 16px;margin:0 0 16px;border-bottom:1px solid #e2e8f0}
+            .clause:last-child{border-bottom:0;margin:0;padding:0}
+            .clause h2{color:#0b6643;font-size:1.12rem;font-weight:750;margin:0 0 8px}
+            .clause p{margin:0 0 10px;font-size:.96rem}
+            .clause strong,.read strong{color:#0b6643}
             footer{background:#14724a;color:#fff;padding:.8rem 5vw;display:flex;justify-content:space-between;gap:1rem;flex-wrap:wrap;align-items:center}
             footer a{color:#fff}
             .apps{display:flex;gap:.7rem}
@@ -204,8 +225,7 @@ public static partial class SiteDesk
             .bar nav.open{display:flex}
             .bar{flex-wrap:wrap}
             .services{grid-template-columns:1fr}
-            .docwrap{grid-template-columns:1fr}
-            .toc{position:static}
+            .read{padding:18px 16px 22px}
             .pick{min-height:132px}
             h1{font-size:1.25rem}
             }
@@ -215,23 +235,9 @@ public static partial class SiteDesk
             <button class=lang type=button onclick="document.documentElement.lang=document.documentElement.lang=='ur'?'en':'ur';document.documentElement.dir=document.documentElement.lang=='ur'?'rtl':'ltr'">اردو</button></header>
             <section class=hero><h1>{{System.Net.WebUtility.HtmlEncode(page.Home ? "Quetta Ride — Rides & deliveries across Quetta" : page.Title)}}</h1>
             <p>{{intro}}</p>
+            {{pills}}
             <div class=actions><a class=get href='/downloads/QuettaRide-Customer.apk'>Download app</a>{{call}}{{pdf}}</div></section>
             {{homeBand}}
-            <script>
-            (function(){
-              var doc=document.getElementById('doc'), toc=document.getElementById('toc');
-              if(!doc||!toc) return;
-              var heads=doc.querySelectorAll('h1,h2,h3');
-              if(!heads.length){ toc.remove(); return; }
-              toc.innerHTML='<strong>On this page</strong>';
-              heads.forEach(function(h,i){
-                if(!h.id) h.id='s'+i;
-                var a=document.createElement('a');
-                a.href='#'+h.id; a.textContent=h.textContent.trim();
-                toc.appendChild(a);
-              });
-            })();
-            </script>
             <footer><span>{{System.Net.WebUtility.HtmlEncode(book.Office)}}{{(phone.Length==0?"":" · "+System.Net.WebUtility.HtmlEncode(phone))}}</span>
             <span class=apps><a href='/downloads/QuettaRide-Customer.apk'>Customer app</a><a href='/downloads/QuettaRide-Rider.apk'>Rider app</a>{{footerLinks}}</span></footer>
             """;
@@ -243,7 +249,9 @@ public static partial class SiteDesk
         var text = System.Text.RegularExpressions.Regex.Replace(html ?? "", "<[^>]+>", " ");
         text = System.Net.WebUtility.HtmlDecode(text);
         text = System.Text.RegularExpressions.Regex.Replace(text, @"\s+", " ").Trim();
-        return text.Length > 180 ? text[..177] + "..." : text;
+        if (text.Length <= 180) return text;
+        int cut = text.LastIndexOf(' ', 180);
+        return text[..(cut < 40 ? 180 : cut)];
     }
 
     static string Menu(SiteBook book)
@@ -325,6 +333,145 @@ public static partial class SiteDesk
         text = System.Text.RegularExpressions.Regex.Replace(text, "<[^>]+>", "");
         text = System.Net.WebUtility.HtmlDecode(text).Replace('\r', '\n');
         return text.Split('\n').Select(line => System.Text.RegularExpressions.Regex.Replace(line, @"[ \t]+", " ").Trim()).Where(line => line.Length > 0).ToList();
+    }
+
+    static string H(string? value) => System.Net.WebUtility.HtmlEncode(value ?? "");
+
+    sealed record PageView(string Subtitle, string Pills, string Html);
+
+    static PageView Present(string title, string? body)
+    {
+        var blocks = new List<string>();
+        foreach (var block in TextBlocks(body)) blocks.AddRange(LetterPdf.ClauseLines(block));
+        var joined = Regex.Replace(string.Join("\n", blocks), @":\s*\n", ": ");
+        var effective = Grab(joined, "Effective Date");
+        var jurisdiction = Grab(joined, "Jurisdiction");
+        var services = Grab(joined, "Applicable Services");
+        if (jurisdiction.Contains("Pakistan", StringComparison.OrdinalIgnoreCase)) jurisdiction = "Islamic Republic of Pakistan (Quetta)";
+        if (services.Length > 0) services = ShortServices(services);
+        var banners = new List<string>();
+        foreach (var line in blocks)
+        {
+            if (!LetterPdf.BannerLine(line)) break;
+            banners.Add(line);
+        }
+        var subtitle = banners.Count > 0 ? LetterPdf.NiceTitle(string.Join(" ", banners)) : SoftLead(title);
+        var pills = new StringBuilder();
+        void Pill(string name, string value)
+        {
+            if (string.IsNullOrWhiteSpace(value)) return;
+            pills.Append("<span><b>").Append(H(name)).Append("</b> ").Append(H(value)).Append("</span>");
+        }
+        Pill("Effective:", effective);
+        Pill("Jurisdiction:", jurisdiction);
+        Pill("Services:", services);
+        var raw = body ?? "";
+        bool rich = raw.Contains("<h1", StringComparison.OrdinalIgnoreCase) || raw.Contains("<h2", StringComparison.OrdinalIgnoreCase) || raw.Contains("<h3", StringComparison.OrdinalIgnoreCase) || raw.Contains("<table", StringComparison.OrdinalIgnoreCase);
+        var html = rich ? "<article class='read doc'>" + ShowBody(raw) + "</article>" : "<article class=read>" + Dressed(blocks) + "</article>";
+        return new PageView(H(subtitle), pills.ToString(), html);
+    }
+
+    static string SoftLead(string title)
+    {
+        var t = title.ToLowerInvariant();
+        if (t.Contains("term")) return "Legal and operational terms for rides, deliveries and safety in Quetta.";
+        if (t.Contains("mission")) return "Safe, simple rides and deliveries for Quetta.";
+        if (t.Contains("service")) return "Bike, rickshaw, car, cargo and delivery across Quetta.";
+        if (t.Contains("safety")) return "Share your trip, check the rider, and call the office if something is wrong.";
+        if (t.Contains("privacy")) return "We keep phone numbers and trip details to run the service. We do not sell them.";
+        return "Quetta Ride — rides and deliveries across Quetta.";
+    }
+
+    static string Grab(string text, string label)
+    {
+        var match = Regex.Match(text, Regex.Escape(label) + @"\s*:?\s*([^\n|]+)", RegexOptions.IgnoreCase);
+        if (!match.Success) return "";
+        return match.Groups[1].Value.Trim().Trim(' ', '|', '-', '—');
+    }
+
+    static string ShortServices(string value)
+    {
+        var v = value.ToLowerInvariant();
+        var bits = new List<string>();
+        if (v.Contains("ride")) bits.Add("Rides");
+        if (v.Contains("food")) bits.Add("Food");
+        if (v.Contains("grocer")) bits.Add("Grocery");
+        if (v.Contains("parcel") || v.Contains("courier")) bits.Add("Parcel");
+        if (bits.Count >= 2)
+        {
+            if (bits.Count == 2) return bits[0] + " & " + bits[1];
+            return string.Join(", ", bits.Take(bits.Count - 1)) + " & " + bits[^1];
+        }
+        return value.Length > 48 ? value[..48].Trim() : value;
+    }
+
+    static string Dressed(List<string> blocks)
+    {
+        string? kicker = null;
+        var body = new List<string>();
+        bool intro = true;
+        foreach (var line in blocks)
+        {
+            if (intro && LetterPdf.BannerLine(line)) { kicker ??= line; continue; }
+            if (intro && LetterPdf.MetaLine(line)) continue;
+            intro = false;
+            body.Add(line);
+        }
+        var html = new StringBuilder();
+        if (kicker != null) html.Append("<p class=kicker>").Append(H(kicker)).Append("</p>");
+        var heads = new List<(string Id, string Text)>();
+        var sections = new List<(string? Head, string Id, List<string> Paras)>();
+        foreach (var line in body)
+        {
+            if (LetterPdf.HeadingLine(line))
+            {
+                var nice = LetterPdf.NiceTitle(line);
+                var id = "s" + heads.Count;
+                heads.Add((id, nice));
+                sections.Add((nice, id, []));
+            }
+            else
+            {
+                if (sections.Count == 0) sections.Add((null, "", []));
+                sections[^1].Paras.Add(Para(line));
+            }
+        }
+        if (heads.Count >= 2)
+        {
+            html.Append("<nav class=jumps>");
+            foreach (var (id, text) in heads)
+            {
+                var label = text;
+                if (label.Length > 42)
+                {
+                    int cut = label.LastIndexOf(' ', 42);
+                    label = label[..(cut < 12 ? 42 : cut)];
+                }
+                html.Append("<a href='#").Append(id).Append("'>").Append(H(label)).Append("</a>");
+            }
+            html.Append("</nav>");
+        }
+        foreach (var (head, id, paras) in sections)
+        {
+            html.Append("<section class=clause>");
+            if (head != null) html.Append("<h2 id='").Append(id).Append("'>").Append(H(head)).Append("</h2>");
+            foreach (var para in paras) html.Append(para);
+            html.Append("</section>");
+        }
+        if (sections.Count == 0 && kicker == null) html.Append("<p>This page has not been written yet.</p>");
+        return html.ToString();
+    }
+
+    static string Para(string line)
+    {
+        int colon = line.IndexOf(':');
+        if (colon is > 2 and < 72)
+        {
+            var label = line[..(colon + 1)];
+            var rest = line[(colon + 1)..].TrimStart();
+            if (rest.Length > 0) return "<p><strong>" + H(label) + "</strong> " + H(rest) + "</p>";
+        }
+        return "<p>" + H(line) + "</p>";
     }
 }
 
@@ -882,19 +1029,32 @@ public static partial class AdminEndpoints
         file ??= new RiderFile();
         var book = SiteDesk.Load();
         var terms = SiteDesk.TextBlocks(book.Pages.FirstOrDefault(p => p.Slug == "terms")?.Body);
-        var phone2 = string.Join(" ", new[] { file.Phone2, file.Phone2Kind }.Where(x => !string.IsNullOrWhiteSpace(x)));
+        var phone2 = string.IsNullOrWhiteSpace(file.Phone2)
+            ? (file.Phone2Kind.Equals("Same", StringComparison.OrdinalIgnoreCase) || file.Phone2Kind.Length == 0 ? "Same" : file.Phone2Kind)
+            : PrettyPhone(file.Phone2);
         var licenceWhen = string.Join(" · ", new[] { string.IsNullOrWhiteSpace(file.LicenceTo) ? "" : "to " + file.LicenceTo, file.LicenceBy }.Where(x => !string.IsNullOrWhiteSpace(x)));
+        var service = string.IsNullOrWhiteSpace(file.Service) ? "Bike" : file.Service;
         var facts = new (string, string)[]
         {
-            ("Full name", rider.Name), ("Primary phone", rider.Phone),
-            ("Father's name", file.FatherName), ("WhatsApp / alt", phone2),
-            ("Service", string.IsNullOrWhiteSpace(file.Service) ? "Bike" : file.Service), ("Delivery", file.AlsoDelivery ? "Yes" : "No"),
-            ("Licence no.", file.Licence), ("Valid / issuer", licenceWhen),
-            ("Mailing address", file.Address), ("Home address", file.Home),
-            ("Email", file.Email), ("CNIC", file.Cnic)
+            ("Full Name", rider.Name), ("Primary Phone", PrettyPhone(rider.Phone)),
+            ("Father's Name", file.FatherName), ("WhatsApp / Alt", phone2),
+            ("CNIC No.", ShowCnic(file.Cnic)), ("Email Address", file.Email),
+            ("Service Type", service), ("Also Delivery", file.AlsoDelivery ? "Yes" : "No"),
+            ("Licence No.", file.Licence), ("Valid / Issuer", licenceWhen),
+            ("Mailing Address", file.Address), ("Home Address", file.Home)
         };
         var pdf = LetterPdf.Agreement("Rider agreement", rider.Name, facts, terms, file.SignedName, file.Agreed ? "Yes" : "No", DateTime.UtcNow.AddHours(5).ToString("yyyy-MM-dd"), book.Office, book.Phone);
         return Results.File(pdf, "application/pdf", "quetta-ride-agreement.pdf");
+    }
+
+    static string PrettyPhone(string? value)
+    {
+        var raw = (value ?? "").Trim();
+        var digits = new string(raw.Where(char.IsDigit).ToArray());
+        if (digits.StartsWith("92", StringComparison.Ordinal) && digits.Length == 12) digits = digits[2..];
+        else if (digits.StartsWith('0') && digits.Length == 11) digits = digits[1..];
+        if (digits.Length == 10 && digits.StartsWith('3')) return "+92 " + digits[..3] + " " + digits[3..];
+        return raw;
     }
 
     public static void MapDossier(RouteGroupBuilder api)
