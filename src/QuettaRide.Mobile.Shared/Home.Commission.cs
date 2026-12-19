@@ -88,6 +88,44 @@ public partial class Home
         return Task.CompletedTask;
     }
 
+    async Task CreditWallet()
+    {
+        var account = await api.Call("partner/credit");
+        Start("credit", L("Commission credit", "کمیشن کریڈٹ"));
+        Notice(L("This pays the company commission. It is not the cash you earned from rides.",
+            "یہ کمپنی کا کمیشن ہے۔ یہ سواری سے کمائی ہوئی رقم نہیں۔"));
+        Card(Stat(L("Credit balance", "کریڈٹ بیلنس"), account.Money("balance")),
+            Stat(L("Grace limit", "حد"), account.Money("limit")));
+        if (account["trial"]?.GetValue<bool>() == true)
+            Notice(L("Free trial is active. Commission is not taken from this credit.", "مفت مدت چل رہی ہے۔ اس کریڈٹ سے کمیشن نہیں کٹے گا۔"));
+        if (account["blocked"]?.GetValue<bool>() == true && account.Str("message").Length > 0)
+            Notice(account.Str("message"));
+        if (account.Str("easypaisa").Length > 0) Card(Stat("EasyPaisa", account.Str("easypaisa")));
+        if (account.Str("jazzCash").Length > 0) Card(Stat("JazzCash", account.Str("jazzCash")));
+        if (account.Str("bank").Length > 0) Card(Stat(L("Bank", "بینک"), account.Str("bank")));
+        Section(L("I have paid", "میں نے رقم بھیج دی"));
+        var amount = Field(L("Amount (PKR)", "رقم (روپے)"), "", Keyboard.Numeric);
+        var reference = Field(L("Transaction ID", "ٹرانزیکشن نمبر"));
+        reference.MaxLength = 80;
+        async Task Send(string method)
+        {
+            if (!decimal.TryParse(amount.Text, NumberStyles.AllowDecimalPoint, CultureInfo.CurrentCulture, out var rupees) ||
+                rupees is <= 0 or > 100_000 || decimal.Round(rupees, 2) != rupees)
+                throw new InvalidOperationException(L("Enter a valid amount in PKR.", "روپوں میں درست رقم درج کریں۔"));
+            if (string.IsNullOrWhiteSpace(reference.Text))
+                throw new InvalidOperationException(L("Enter the transaction ID.", "ٹرانزیکشن نمبر درج کریں۔"));
+            await api.Call("partner/credit/topup", new { amount = (long)(rupees * 100), method, reference = reference.Text.Trim() });
+            await CreditWallet();
+        }
+        Button("EasyPaisa", () => Send("Easypaisa"));
+        Button("JazzCash", () => Send("JazzCash"), secondary: true);
+        Button(L("Bank transfer", "بینک"), () => Send("Bank"), secondary: true);
+        Section(L("Requests", "درخواستیں"));
+        foreach (var row in account["pending"]?.AsArray().OfType<JsonNode>() ?? [])
+            Card(Stat(row.Str("method") + " · " + row.Money("amount"), row.Str("state")), Caption(row.Str("reference")));
+        Back(RiderHome);
+    }
+
     void DirectRidePayment(JsonNode ride,JsonNode payment)
     {
         if (payment["ready"]?.GetValue<bool>()!=true)

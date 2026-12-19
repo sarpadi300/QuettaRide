@@ -213,11 +213,16 @@ public static partial class AdminEndpoints
             return Results.Redirect("/admin/support");
         });
         admin.MapGet("/finance",FinancePage);
+        admin.MapPost("/finance/policy", SaveCreditPolicy);
+        admin.MapPost("/finance/credit", SaveRiderCredit);
+        admin.MapPost("/finance/trial", SaveRiderTrial);
+        admin.MapPost("/finance/grace", SaveRiderGrace);
+        admin.MapPost("/finance/topup/{id:guid}", DecideTopUp);
         MapCompanies(admin);
         MapMerchants(admin);
         MapBonuses(admin);
         MapInstalments(admin);
-        admin.MapPost("/settle",async(HttpContext ctx,RideDb db)=>{if(!StaffAccess.Has(ctx.User,"finance"))return Results.Forbid();var f=await ctx.Request.ReadFormAsync();var op=Rules.Required(f["operation"],80);if(op.StartsWith("commission:",StringComparison.OrdinalIgnoreCase))throw new RuleError("Invalid settlement identifier.",400);if(await db.Set<Settlement>().AnyAsync(x=>x.Operation==op))return Results.Redirect("/admin/finance");var id=Guid.Parse(f["rider"].ToString());var due=await ManualPayments.Due(db,id);var reversible=await db.Set<Settlement>().Where(x=>x.RiderId==id&&!x.Operation.StartsWith("commission:")).SumAsync(x=>x.Amount);if(!long.TryParse(f["amount"],out var n)||n==0||n>due||n< -reversible)throw new RuleError("Amount outside the outstanding or reversible balance.");var reason=Rules.Required(f["reason"]);db.Add(new Settlement{RiderId=id,Amount=n,Operation=op,Reason=reason,Admin=ctx.User.Identity!.Name!,Created=DateTime.UtcNow});Audit(db,ctx.User,"Settlement",id.ToString(),reason);return Results.Redirect("/admin/finance");});
+        admin.MapPost("/settle",async(HttpContext ctx,RideDb db)=>{if(!StaffAccess.Has(ctx.User,"finance"))return Results.Forbid();var f=await ctx.Request.ReadFormAsync();var op=Rules.Required(f["operation"],80);if(op.StartsWith("commission:",StringComparison.OrdinalIgnoreCase))throw new RuleError("Invalid settlement identifier.",400);if(await db.Set<Settlement>().AnyAsync(x=>x.Operation==op))return Results.Redirect("/admin/finance");var id=Guid.Parse(f["rider"].ToString());var due=await ManualPayments.Due(db,id);var reversible=await db.Set<Settlement>().Where(x=>x.RiderId==id&&!x.Operation.StartsWith("commission:")).SumAsync(x=>x.Amount);if(!long.TryParse(f["amount"],out var n)||n==0||n>due||n< -reversible)throw new RuleError("Amount outside the outstanding or reversible balance.");var reason=Rules.Required(f["reason"]);db.Add(new Settlement{RiderId=id,Amount=n,Operation=op,Reason=reason,Admin=ctx.User.Identity!.Name!,Created=DateTime.UtcNow});await RiderCredits.Restore(db,id,n,ctx.User.Identity!.Name!,reason);Audit(db,ctx.User,"Settlement",id.ToString(),reason);return Results.Redirect("/admin/finance");});
         admin.MapGet("/finance.csv",async(HttpContext ctx,RideDb db,DateTime? from,DateTime? to)=>{if(!StaffAccess.Has(ctx.User,"finance"))return Results.Forbid();var rows=await db.Set<Cash>().Where(x=>(from==null||x.Created>=from)&&(to==null||x.Created<to)).OrderByDescending(x=>x.Created).Take(10000).ToListAsync();return Results.File(Encoding.UTF8.GetBytes("Trip,Rider,UTC,ExpectedPaisa,ReportedPaisa,CollectedPaisa,CommissionPaisa\n"+string.Join("\n",rows.Select(x=>$"{x.TripId},{x.RiderId},{x.Created:O},{x.Expected},{x.Collected},{x.Corrected??x.Collected},{x.Commission}"))),"text/csv","collections.csv");});
         admin.MapGet("/settings",SettingsPage);
         admin.MapPost("/settings/rates/{vehicle}",PublishVehicleRate)

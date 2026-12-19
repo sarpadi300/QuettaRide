@@ -47,6 +47,7 @@ public static class Setup
         await TripSharing.UpgradeSqlite(db);
         await Instalments.UpgradeSqlite(db);
         await Wallet.UpgradeSqlite(db);
+        await db.Database.ExecuteSqlRawAsync(RiderCredits.SqliteSchema);
         if(await db.Database.SqlQueryRaw<int>("SELECT count(*) AS Value FROM pragma_table_info('Quote') WHERE name='RentalHours'").SingleAsync()==0){
             await db.Database.ExecuteSqlRawAsync("""
                 ALTER TABLE "Rider" ADD COLUMN "VehicleType" TEXT NOT NULL DEFAULT 'Bike';

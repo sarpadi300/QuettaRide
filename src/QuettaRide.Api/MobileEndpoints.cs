@@ -18,6 +18,7 @@ public static class MobileEndpoints
         DeliveryBatches.Map(c);
         var p=m.MapGroup("/partner").RequireAuthorization("Partner");
         ManualPayments.Map(p);
+        RiderCredits.Map(p);
         p.MapPost("/trips/{id:guid}/rating",async(Guid id,Feedback req,ClaimsPrincipal u,RideDb db)=>{
             await ServiceControls.Require(db,"Ratings");
             var trip=await Owned(id,u,db);
@@ -36,8 +37,9 @@ public static class MobileEndpoints
             var r=await db.Set<Rider>().SingleOrDefaultAsync(x=>x.AccountId==a.Id);
             var policy=r==null ? null : await ManualPayments.Settings(db);
             bool commissionBlocked=policy is {Mode:not "Legacy"} && await ManualPayments.Due(db,a.Id)>=policy.Limit;
+            bool creditBlocked=r!=null && await RiderCredits.BlockMessage(db,a.Id)!=null;
             var needsCustomerDetails = a.Role=="Customer" && await Accounts.NeedsCustomerDetails(db,a.Id);
-            return new{a.Name,a.Phone,a.Role,needsCustomerDetails,plate=r?.Plate,vehicleType=r?.VehicleType,online=r?.Online,approved=r?.Approved,review=r?.Review,reason=r?.Reason,commissionBlocked};
+            return new{a.Name,a.Phone,a.Role,needsCustomerDetails,plate=r?.Plate,vehicleType=r?.VehicleType,online=r?.Online,approved=r?.Approved,review=r?.Review,reason=r?.Reason,commissionBlocked,creditBlocked};
         });
         m.MapPost("/me",async(ProfileEdit input,ClaimsPrincipal u,RideDb db,Rides rides)=>{
             var a=(await db.Set<Account>().FindAsync(u.Id()))!;

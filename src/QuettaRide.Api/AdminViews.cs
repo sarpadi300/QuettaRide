@@ -354,29 +354,79 @@ public static partial class AdminEndpoints
         return ConsolePage(ctx,"Support cases","Open cases appear first. Search the full case history, record a reply or resolve an issue.",body.ToString());
     }
 
+    static async Task<IResult> SaveCreditPolicy(HttpContext ctx, RideDb db)
+    {
+        if (!StaffAccess.Has(ctx.User, "finance")) return Results.Forbid();
+        var form = await ctx.Request.ReadFormAsync();
+        if (!long.TryParse(form["limit"], out var rupees)) throw new RuleError("Enter the grace limit in PKR.", 400);
+        await RiderCredits.SavePolicy(db, rupees * 100, form.ContainsKey("enforce"));
+        Audit(db, ctx.User, "Credit policy", "credit", Rules.Pkr(rupees * 100));
+        return Results.Redirect("/admin/finance");
+    }
+
+    static async Task<IResult> SaveRiderCredit(HttpContext ctx, RideDb db)
+    {
+        if (!StaffAccess.Has(ctx.User, "finance")) return Results.Forbid();
+        var form = await ctx.Request.ReadFormAsync();
+        if (!Guid.TryParse(form["rider"], out var rider)) throw new RuleError("Choose a rider.", 400);
+        if (!decimal.TryParse(form["amount"], System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var rupees) || rupees <= 0)
+            throw new RuleError("Enter the credit amount in PKR.", 400);
+        long paisa = (long)decimal.Round(rupees * 100m);
+        await RiderCredits.AddCredit(db, rider, paisa, form["method"].ToString(), form["reference"].ToString(), ctx.User.Identity!.Name!);
+        Audit(db, ctx.User, "Rider credit", rider.ToString(), Rules.Pkr(paisa));
+        return Results.Redirect("/admin/finance");
+    }
+
+    static async Task<IResult> SaveRiderTrial(HttpContext ctx, RideDb db)
+    {
+        if (!StaffAccess.Has(ctx.User, "finance")) return Results.Forbid();
+        var form = await ctx.Request.ReadFormAsync();
+        if (!Guid.TryParse(form["rider"], out var rider)) throw new RuleError("Choose a rider.", 400);
+        if (!int.TryParse(form["duration"], out var duration)) throw new RuleError("Enter the trial length.", 400);
+        await RiderCredits.GrantTrial(db, rider, form["unit"].ToString(), duration, ctx.User.Identity!.Name!);
+        Audit(db, ctx.User, "Rider trial", rider.ToString(), form["unit"].ToString());
+        return Results.Redirect("/admin/finance");
+    }
+
+    static async Task<IResult> SaveRiderGrace(HttpContext ctx, RideDb db)
+    {
+        if (!StaffAccess.Has(ctx.User, "finance")) return Results.Forbid();
+        var form = await ctx.Request.ReadFormAsync();
+        if (!Guid.TryParse(form["rider"], out var rider)) throw new RuleError("Choose a rider.", 400);
+        if (!long.TryParse(form["limit"], out var rupees)) throw new RuleError("Enter this rider's grace in PKR.", 400);
+        await RiderCredits.SetGrace(db, rider, rupees * 100);
+        Audit(db, ctx.User, "Rider grace", rider.ToString(), Rules.Pkr(rupees * 100));
+        return Results.Redirect("/admin/finance");
+    }
+
+    static async Task<IResult> DecideTopUp(Guid id, HttpContext ctx, RideDb db)
+    {
+        if (!StaffAccess.Has(ctx.User, "finance")) return Results.Forbid();
+        var form = await ctx.Request.ReadFormAsync();
+        await RiderCredits.DecideTopUp(db, id, form["decision"].ToString(), ctx.User.Identity!.Name!);
+        Audit(db, ctx.User, "Top-up " + form["decision"], id.ToString(), "");
+        return Results.Redirect("/admin/finance");
+    }
+
     static async Task<IResult> FinancePage(HttpContext ctx,IAntiforgery af,RideDb db)
     {
         if(!StaffAccess.Has(ctx.User,"finance")) return Results.Forbid();
         var rows=await (from cash in db.Set<Cash>() join rider in db.Set<Account>() on cash.RiderId equals rider.Id
                         group cash by new{rider.Id,rider.Name} into g orderby g.Key.Name,g.Key.Id
-                        select new{g.Key.Id,g.Key.Name,Held=g.Sum(x=>x.Corrected??x.Collected),Fee=g.Sum(x=>x.Commission),Diff=g.Sum(x=>(x.Corrected??x.Collected)-x.Expected)}).ToListAsync();
+                        select new{g.Key.Id,g.Key.Name,Held=g.Sum(x=>x.Corrected??x.Collected)}).ToListAsync();
         var token=Token(ctx,af);
-        var body=new StringBuilder();
-        foreach(var row in rows)
-        {
-            var due=await ManualPayments.Due(db,row.Id);
-            body.Append(Panel(row.Name,"<dl class=facts>"+Fact("Collected",Rules.Pkr(row.Held))+Fact("Difference",Rules.Pkr(row.Diff))+Fact("Commission due",Rules.Pkr(due))+"</dl>"+
-                Form("/admin/settle",token,Hidden("rider",row.Id)+Hidden("operation",Guid.NewGuid())+Input("amount","Settled amount (paisa)","number")+Input("reason","Reference or correction reason",attributes:"maxlength=160"),"Record settlement")));
-        }
-        if(rows.Count==0) body.Append(Empty("No fare collections yet","Completed fare collections will appear here by rider."));
+        var collections = new List<(Guid Id, string Name, long Collected, long Due)>();
+        foreach (var row in rows)
+            collections.Add((row.Id, row.Name, row.Held, await ManualPayments.Due(db, row.Id)));
+        var body=new StringBuilder(await RiderCredits.AdminBody(db, token, collections));
         var goods=await (from parcel in db.Set<Parcel>() join t in db.Set<Trip>() on parcel.TripId equals t.Id
                          join rider in db.Set<Account>() on t.RiderId equals (Guid?)rider.Id
                          where parcel.CollectedPaisa>0
                          group parcel by new{rider.Id,rider.Name} into g orderby g.Key.Name,g.Key.Id
                          select new{g.Key.Name,Collected=g.Sum(x=>x.CollectedPaisa)??0}).ToListAsync();
         if(goods.Count>0)
-            body.Append(Panel("Goods cash on delivery","<dl class=facts>"+string.Concat(goods.Select(g=>Fact(g.Name,Rules.Pkr(g.Collected))))+"</dl>"));
-        return ConsolePage(ctx,"Cash & settlement","Reconcile rider collections, differences and outstanding commission.",body.ToString(),
+            body.Append(Panel("Goods cash on delivery","<p class=field-hint>Goods money collected for the sender. This is not rider earnings and not company commission.</p><dl class=facts>"+string.Concat(goods.Select(g=>Fact(g.Name,Rules.Pkr(g.Collected))))+"</dl>"));
+        return ConsolePage(ctx,"Cash & settlement","Company commission and rider credit are separate from what the rider earned.",body.ToString(),
             $"<a class=action href=/admin/finance.csv>{Icon("download")}Download collection report</a>");
     }
 

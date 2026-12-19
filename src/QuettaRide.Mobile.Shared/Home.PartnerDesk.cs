@@ -124,6 +124,7 @@ public partial class Home
         Body.Add(Ink(L("Rider Dashboard", "رائیڈر ڈیش بورڈ"), 18, "#F8FAFC", true));
         bool online = profile?["online"]?.GetValue<bool>() == true;
         bool blocked = profile?["commissionBlocked"]?.GetValue<bool>() == true;
+        bool creditBlocked = profile?["creditBlocked"]?.GetValue<bool>() == true;
         bool approved = profile?["approved"]?.GetValue<bool>() == true
             || profile.Str("review").StartsWith("Approved", StringComparison.OrdinalIgnoreCase);
         var stats = await PartnerFigures();
@@ -146,7 +147,9 @@ public partial class Home
         left.Add(Ink(meta, 11, "#94A3B8"));
         avail.Add(left, 1, 0);
         Button side;
-        if (blocked)
+        if (creditBlocked)
+            side = PillButton(L("Add credit", "کریڈٹ"), "#3F1D1D", "#FCA5A5", CreditWallet);
+        else if (blocked)
             side = PillButton(L("Clear dues", "واجبات"), "#3F1D1D", "#FCA5A5", CommissionAccount);
         else if (!approved)
             side = PillButton(L("Verification", "تصدیق"), "#1E293B", "#F8FAFC", OpenPartnerFile);
@@ -188,7 +191,8 @@ public partial class Home
         if (FeatureOn("Bonus"))
             DeskLine(LooseRow(), L("Targets & bonuses", "اہداف اور بونس"), L("Weekly target and earnings", "ہفتہ وار ہدف اور آمدنی"), BonusProgress, true);
         DeskLine(LooseRow(), L("Scheduled pickups", "مقررہ روانگیاں"), L("Departures and passengers", "روانگیاں اور مسافر"), () => CommuteHome(), true);
-        DeskLine(LooseRow(), L("Earnings & settlements", "آمدنی اور ادائیگیاں"), L("Cash, commission and payment", "نقد، کمیشن اور ادائیگی"), Earnings, true);
+        DeskLine(LooseRow(), L("Earnings & settlements", "آمدنی اور ادائیگیاں"), L("Cash you earned. Not company commission.", "آپ کی کمائی۔ کمپنی کا کمیشن نہیں۔"), Earnings, true);
+        DeskLine(LooseRow(), L("Commission credit", "کمیشن کریڈٹ"), L("Prepaid credit for company commission", "کمپنی کمیشن کا کریڈٹ"), CreditWallet, true);
         if (!blocked && info["manualRidePayments"]?.GetValue<bool>() == true)
             DeskLine(LooseRow(), L("Rider commission", "رائیڈر کمیشن"), L("Credits, dues and receiving numbers", "کریڈٹ، واجبات اور وصولی نمبر"), CommissionAccount, true);
         DeskLine(LooseRow(), L("Partner lessons", "پارٹنر کی تربیت"), L("Lessons and knowledge check", "اسباق اور سوالات"), () => Training(), true);
@@ -261,9 +265,12 @@ public partial class Home
         who.Add(Ink(stats.Reviews > 0 ? stats.Stars.ToString("0.0", CultureInfo.InvariantCulture) + " ★ (" + stats.Reviews + " " + L("reviews", "رائے") + ")" : L("No ratings yet", "ابھی کوئی درجہ نہیں"), 11, "#FBBF24"));
         id.Add(who, 1, 0);
         bool blocked = profile?["commissionBlocked"]?.GetValue<bool>() == true;
+        bool creditBlocked = profile?["creditBlocked"]?.GetValue<bool>() == true;
         Button presence = !approved
             ? PillButton(ReviewLabel(profile.Str("review")), "#1E293B", "#F8FAFC", OpenPartnerFile)
-            : blocked
+            : creditBlocked
+                ? PillButton(L("Add credit", "کریڈٹ"), "#3F1D1D", "#FCA5A5", CreditWallet)
+                : blocked
                 ? PillButton(L("Dues", "واجبات"), "#3F1D1D", "#FCA5A5", CommissionAccount)
                 : PillButton(online ? "● " + L("Online", "آن لائن") : "○ " + L("Offline", "آف لائن"), online ? "#14532D" : "#1E293B", online ? "#4ADE80" : "#94A3B8", () => SetPartnerOnline(!online));
         id.Add(presence, 2, 0);
@@ -289,7 +296,8 @@ public partial class Home
         var menu = new VerticalStackLayout { Spacing = 0 };
         string docHint = approved ? L("CNIC and licence on file", "شناختی کارڈ اور لائسنس محفوظ") : ReviewLabel(profile.Str("review"));
         DeskLine(menu, L("Vehicle & documents", "گاڑی اور دستاویزات"), docHint, OpenPartnerFile);
-        DeskLine(menu, L("Earnings & wallet", "آمدنی اور والیٹ"), L("Cash and commission", "نقد اور کمیشن"), Earnings);
+        DeskLine(menu, L("Earnings & wallet", "آمدنی اور والیٹ"), L("Cash you earned", "آپ کی کمائی"), Earnings);
+        DeskLine(menu, L("Commission credit", "کمیشن کریڈٹ"), L("Not your ride earnings", "سواری کی آمدنی نہیں"), CreditWallet);
         DeskLine(menu, L("Trip & ride history", "سفر کی تاریخ"), L("Completed and cancelled", "مکمل اور منسوخ"), History);
         string steps = CounterText();
         DeskLine(menu, L("Bidding & offer settings", "بولی اور پیشکش"), L("Admin increments: ", "ایڈمن اضافہ: ") + steps, BiddingSettings);

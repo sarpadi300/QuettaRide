@@ -166,6 +166,7 @@ public sealed partial class Rides(RideDb db,IRoutes routes,IConfiguration cfg,ID
             var settings = await ManualPayments.Settings(db);
             if (settings.Mode!="Legacy" && await ManualPayments.Due(db,id)>=settings.Limit)
                 throw new RuleError("Clear your commission dues to take new rides.");
+            if (await RiderCredits.BlockMessage(db, id) is string creditBlock) throw new RuleError(creditBlock);
             var p=await db.Set<Position>().SingleOrDefaultAsync(x=>x.RiderId==id);
             if(!r.Approved||!await db.Set<Account>().AnyAsync(x=>x.Id==id&&x.Enabled)||p==null||p.Observed<Now.AddSeconds(-Setting("FreshSeconds",90))||p.Suspect)throw new RuleError("Approval and a fresh GPS fix are required.");
             var reason=MapZones.Blocked(await MapZones.Active(db),"online",p.Lat,p.Lng,r.VehicleType,id);
@@ -210,6 +211,8 @@ public sealed partial class Rides(RideDb db,IRoutes routes,IConfiguration cfg,ID
             query=query.Where(x=>near.Contains(x.RiderId));
         }
         var nearby=(await query.AsNoTracking().ToListAsync()).Where(x=>Inside(area,x.Lat,x.Lng) && Allowed(x)).Select(x=>(Id:x.RiderId,Km:Rules.Km(x.Lat,x.Lng,searchLat,searchLng),x.Lat,x.Lng)).Where(x=>x.Km*1000<=radius).OrderBy(x=>x.Km).ToList();
+        var blockedCredit = await RiderCredits.BlockedIds(db, nearby.Select(x => x.Id).ToList());
+        if (blockedCredit.Count > 0) nearby = nearby.Where(x => !blockedCredit.Contains(x.Id)).ToList();
         if (!preview && nearby.Count > 0 && q.ServiceType=="Ride")
         {
             var settings = await ManualPayments.Settings(db);
@@ -445,6 +448,7 @@ public sealed partial class Rides(RideDb db,IRoutes routes,IConfiguration cfg,ID
                 var operation = Rules.Required(req.Operation,80);
                 db.Add(new Cash { TripId=t.Id,RiderId=actor,Operation=operation,Expected=fare.Fare,
                     Collected=fare.Fare,Commission=fare.Commission,Created=Now });
+                await RiderCredits.Charge(db, actor, t.Id, fare.Commission);
                 t.State="Completed";t.Completed=Now;
                 await Commerce.Earn(db,t);
                 Event(t,t.State,"Destination reached; rider confirmed "+terms.Method+" payment",actor);
@@ -485,11 +489,14 @@ public sealed partial class Rides(RideDb db,IRoutes routes,IConfiguration cfg,ID
                     string id=t.Id.ToString("N");
                     db.Add(new WalletEntry{AccountId=t.CustomerId,TripId=t.Id,Kind="Fare",State="Posted",Amount=-q.Fare,Operation="trip-credit:"+id+":c",Reference="Ride credit"});
                     db.Add(new WalletEntry{AccountId=actor,TripId=t.Id,Kind="Earning",State="Posted",Amount=q.Fare-q.Commission,Operation="trip-credit:"+id+":r",Reference="Ride credit"});
+                    await RiderCredits.Charge(db, actor, t.Id, q.Commission);
                     Event(t,"WalletPayment",Rules.Pkr(q.Fare),actor);
                     break;
                 }
                 if(credit>0)ApplyWalletShare(t,credit);
-                db.Add(new Cash{TripId=t.Id,RiderId=actor,Operation=op,Expected=cashDue,Collected=req.Amount.Value,Commission=q.Commission,Created=Now});Event(t,"CashRecorded",Rules.Pkr(req.Amount.Value),actor);break;
+                db.Add(new Cash{TripId=t.Id,RiderId=actor,Operation=op,Expected=cashDue,Collected=req.Amount.Value,Commission=q.Commission,Created=Now});
+                await RiderCredits.Charge(db, actor, t.Id, q.Commission);
+                Event(t,"CashRecorded",Rules.Pkr(req.Amount.Value),actor);break;
             default:throw new RuleError("This action is unavailable in the current trip state.");
         }
         return Results.Ok(new{t.Id,t.State});

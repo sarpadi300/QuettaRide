@@ -258,6 +258,7 @@ public sealed class RideDb(DbContextOptions<RideDb> options) : IdentityDbContext
         TripSharing.Configure(m);
         Instalments.Configure(m);
         Wallet.Configure(m);
+        RiderCredits.Configure(m);
         m.Entity<OperationsPreferences>().ToTable("OperationsPreferences").HasKey(x=>x.Id);
         m.Entity<OperationsPreferences>().Property(x=>x.CounterSteps).HasDefaultValue("10,20");
         m.Entity<OperationsPreferences>().Property(x=>x.ParcelCapRupees).HasDefaultValue(10000);

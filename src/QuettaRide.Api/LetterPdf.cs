@@ -489,11 +489,11 @@ public static class LetterPdf
             rest = line[(colon + 1)..].Trim();
         }
         var wrapped = WrapClause(label, rest);
-        float ph = 5 + wrapped.Count * 12f;
+        float ph = 4 + wrapped.Count * 13f;
         fit(ph);
         float pb = top - ph;
         Fill(b, "1 1 1", 36, pb, 523, ph);
-        float by = pb + ph - 11;
+        float by = pb + ph - 12;
         foreach (var row in wrapped)
         {
             foreach (var run in row)
@@ -501,7 +501,7 @@ public static class LetterPdf
                 Ink(b, run.Green ? "0.043 0.400 0.263" : "0.118 0.145 0.173");
                 WriteText(b, run.X, by, 9, Clean(run.Text), run.Green);
             }
-            by -= 12;
+            by -= 13;
         }
         top = pb;
     }
@@ -533,57 +533,20 @@ public static class LetterPdf
     static List<List<Piece>> WrapClause(string label, string rest)
     {
         var lines = new List<List<Piece>>();
+        var body = (rest ?? "").Trim();
         if (label.Length == 0)
         {
-            var plain = LinesOf(rest, 96);
+            var plain = LinesOf(body.Length == 0 ? "-" : body, 90);
             if (plain.Count == 0) plain.Add("-");
             foreach (var ln in plain) lines.Add([new Piece(ln, false, 44)]);
             return lines;
         }
-        float labelW = label.Length * 5.4f + 8f;
-        if (labelW > 420)
-        {
-            foreach (var ln in LinesOf(label, 90)) lines.Add([new Piece(ln, true, 44)]);
-            foreach (var ln in LinesOf(rest, 96)) lines.Add([new Piece(ln, false, 44)]);
-            return lines;
-        }
-        int firstChars = Math.Max(10, (int)((498 - labelW) / 5.0f));
-        var words = ChunkWords(rest);
-        var first = new StringBuilder();
-        int i = 0;
-        for (; i < words.Count; i++)
-        {
-            var word = words[i];
-            int add = word.Length + (first.Length > 0 ? 1 : 0);
-            if (first.Length > 0 && first.Length + add > firstChars) break;
-            if (word.Length > firstChars && first.Length == 0)
-            {
-                first.Append(word[..firstChars]);
-                words[i] = word[firstChars..];
-                break;
-            }
-            if (first.Length > 0) first.Append(' ');
-            first.Append(word);
-        }
-        var row = new List<Piece> { new(label, true, 44) };
-        if (first.Length > 0) row.Add(new Piece(first.ToString(), false, 44 + label.Length * 5.15f + 3));
-        lines.Add(row);
-        if (i < words.Count)
-            foreach (var ln in LinesOf(string.Join(' ', words.Skip(i)), 96))
-                lines.Add([new Piece(ln, false, 44)]);
+        foreach (var ln in LinesOf(label, 90))
+            lines.Add([new Piece(ln, true, 44)]);
+        if (body.Length == 0) return lines;
+        foreach (var ln in LinesOf(body, 88))
+            lines.Add([new Piece(ln, false, 56)]);
         return lines;
-    }
-
-    static List<string> ChunkWords(string text)
-    {
-        var list = new List<string>();
-        foreach (var word in (text ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries))
-        {
-            var piece = word;
-            while (piece.Length > 90) { list.Add(piece[..90]); piece = piece[90..]; }
-            if (piece.Length > 0) list.Add(piece);
-        }
-        return list;
     }
 
     static void Fill(StringBuilder b, string rgb, float x, float y, float w, float h) =>
