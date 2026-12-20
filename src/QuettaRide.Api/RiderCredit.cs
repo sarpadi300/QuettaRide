@@ -133,7 +133,7 @@ public static class RiderCredits
         if (!policy.Enforce) return null;
         var row = await db.Set<RiderCredit>().FindAsync(riderId);
         if (row == null || !Exhausted(row, policy)) return null;
-        return "Credit limit reached (" + Rules.Pkr(row.Balance) + "). Add credits via Bank or EasyPaisa to take rides. This is commission credit, not your ride earnings.";
+        return "Credit finished (" + Rules.Pkr(row.Balance) + "). Send money to take rides. This is not your ride money.";
     }
 
     public static async Task<HashSet<Guid>> BlockedIds(RideDb db, IReadOnlyCollection<Guid> riders)
@@ -202,7 +202,7 @@ public static class RiderCredits
             return new
             {
                 balance = wallet.Balance, limit, trial, trialEnd = wallet.TrialEnd, blocked,
-                message = blocked ? "Credit limit reached. Send payment, then submit the transaction ID. This is not your ride earnings." : trial ? "Free trial is active. Commission is not taken from credit." : "",
+                message = blocked ? "Credit finished. Send money, then write the transaction number. This is not your ride money." : trial ? "Free trial. You can take rides." : "",
                 jazzCash = settings.JazzCash.Length > 0 ? settings.JazzCash : channels?.JazzCash ?? "",
                 easypaisa = settings.Easypaisa.Length > 0 ? settings.Easypaisa : channels?.Easypaisa ?? "",
                 bank = channels?.Bank ?? "",
@@ -230,108 +230,134 @@ public static class RiderCredits
     {
         var policy = await ReadPolicy(db);
         long pool = await db.Set<CompanyLedger>().SumAsync(x => (long?)x.Amount) ?? 0;
-        int pendingCount = await db.Set<TopUpRequest>().CountAsync(x => x.State == "Pending");
         var credits = await db.Set<RiderCredit>().ToListAsync();
-        var ids = credits.Select(x => x.RiderId).ToList();
+        var pending = await db.Set<TopUpRequest>().Where(x => x.State == "Pending").OrderBy(x => x.Created).Take(40)
+            .Select(x => new { x.Id, x.RiderId, x.Amount, x.Method, x.Reference }).ToListAsync();
+        var waiting = pending.Select(x => new TopRow(x.Id, x.RiderId, x.Amount, x.Method, x.Reference)).ToList();
+        var ids = collections.Select(x => x.Id).Concat(credits.Select(x => x.RiderId)).Concat(waiting.Select(x => x.RiderId)).Distinct().ToList();
         var names = await db.Set<Account>().Where(a => ids.Contains(a.Id)).Select(a => new { a.Id, a.Name, a.Phone }).ToListAsync();
-        string Who(Guid id)
+        var rides = await db.Set<Rider>().Where(r => ids.Contains(r.AccountId)).Select(r => new { r.AccountId, r.VehicleType, r.Plate }).ToListAsync();
+        string Title(Guid id, string fallback)
         {
-            var row = names.FirstOrDefault(x => x.Id == id);
-            return row == null ? id.ToString()[..8] : row.Name + " · " + row.Phone;
+            var person = names.FirstOrDefault(x => x.Id == id);
+            var ride = rides.FirstOrDefault(x => x.AccountId == id);
+            string name = person?.Name is { Length: > 0 } known ? known : fallback;
+            string plate = string.IsNullOrWhiteSpace(ride?.Plate) ? id.ToString()[..8] : ride!.Plate;
+            string vehicle = string.IsNullOrWhiteSpace(ride?.VehicleType) ? "Bike" : ride!.VehicleType;
+            return name + " (ID: " + plate + " · " + vehicle + ")";
         }
         var html = new StringBuilder();
-        html.Append("<p class=field-hint><b>Three different numbers. Do not add them together.</b> Rider earnings (fare minus commission) stay on the rider earnings screen and are not company money. Credit balance is the prepaid account company commission is taken from. Cash-book commission due is the older settlement book for the same rides. The green pool is company commission already taken from credit, not rider earnings.</p>");
-        html.Append("<dl class=metrics>");
-        html.Append("<div class='metric mint'><dt><span class=metric-label>Company earned commission</span></dt><dd>" + H(Rules.Pkr(pool)) + "</dd><p class=field-hint>Taken from rider credit. Not rider earnings.</p></div>");
-        html.Append("<div class='metric amber'><dt><span class=metric-label>Pending top-ups</span></dt><dd>" + pendingCount + "</dd><p class=field-hint>EasyPaisa or bank receipts waiting for a match.</p></div>");
-        html.Append("<div class='metric blue'><dt><span class=metric-label>Grace limit</span></dt><dd>" + H(Rules.Pkr(policy.Limit)) + "</dd><p class=field-hint>" + (policy.Enforce ? "Riders are blocked at this debit." : "Blocking is off. Debit riders are listed below.") + "</p></div>");
-        html.Append("</dl>");
-        html.Append("<section class=panel><h2>Credit limit</h2>");
-        html.Append("<form action='/admin/finance/policy' method=post class=fields>" + token);
+        html.Append("<div class=cash-desk>");
+        html.Append("<p class=cash-note>Do not add these numbers. The green card is company commission. Credit is the rider's prepaid account. Collected cash is the customer's money.</p>");
+        html.Append("<div class=cash-kpis>");
+        html.Append("<article class=cash-pool><span class=cash-ico>" + Mark("wallet") + "</span><div><p>Company earned commission pool</p><strong>" + H(Rules.Pkr(pool)) + "</strong><small>Available to withdraw or re-issue as rider credit</small></div></article>");
+        html.Append("<article class=cash-kpi><span class='cash-ico amber'>" + Mark("clock") + "</span><div><p>Pending top-up requests</p><strong>" + waiting.Count + (waiting.Count == 1 ? " request" : " requests") + "</strong><small>EasyPaisa and bank receipts waiting</small></div></article>");
+        html.Append("<article class=cash-kpi><span class='cash-ico blue'>" + Mark("card") + "</span><div><p>Global negative credit threshold</p><strong>" + H(Rules.Pkr(policy.Limit)) + "</strong><small>Maximum overdraft allowed</small>");
+        html.Append("<details class=limit-edit><summary>Edit limit</summary>");
+        html.Append("<form action='/admin/finance/policy' method=post class=cash-form>" + token);
         html.Append("<label>Default grace (PKR)<input required type=number name=limit min=0 max=100000 step=1 value='" + (policy.Limit / 100) + "'></label>");
-        html.Append("<label class=check><input type=checkbox name=enforce" + (policy.Enforce ? " checked" : "") + ">Block riders when credit is used up</label>");
-        html.Append("<button type=submit>Save credit rule</button></form></section>");
+        html.Append("<label class=check><input type=checkbox name=enforce" + (policy.Enforce ? " checked" : "") + "> Block riders when credit is used up</label>");
+        html.Append("<button type=submit>Save limit</button></form></details></div></article></div>");
 
         var debit = credits.Where(x => Exhausted(x, policy)).OrderBy(x => x.Balance).ToList();
-        html.Append("<section class=panel><h2>Riders in debit</h2>");
-        if (debit.Count == 0) html.Append("<p>No rider has used up the credit limit.</p>");
+        html.Append("<article class=settle-card><h2>Riders who used up credit</h2>");
+        if (debit.Count == 0) html.Append("<p class=cash-help>No rider has used up the credit.</p>");
         else
         {
-            html.Append("<table class=data><thead><tr><th>Rider</th><th>Credit balance</th><th>Limit</th><th>Trial</th></tr></thead><tbody>");
+            html.Append("<table class=cash-table><thead><tr><th>Rider</th><th>Credit left</th><th>Limit</th><th>Trial</th><th>Status</th></tr></thead><tbody>");
             foreach (var row in debit)
-                html.Append("<tr><td>" + H(Who(row.RiderId)) + "</td><td>" + H(Rules.Pkr(row.Balance)) + "</td><td>" + H(Rules.Pkr(Grace(row, policy))) + "</td><td>" + (OnTrial(row) ? "Active" : "No") + "</td></tr>");
-            html.Append("</tbody></table>");
-        }
-        html.Append("</section>");
-
-        var waiting = await (from top in db.Set<TopUpRequest>()
-                             join account in db.Set<Account>() on top.RiderId equals account.Id
-                             where top.State == "Pending"
-                             orderby top.Created
-                             select new { top.Id, account.Name, account.Phone, top.Amount, top.Method, top.Reference }).Take(40).ToListAsync();
-        if (waiting.Count > 0)
-        {
-            html.Append("<section class=panel><h2>Top-up requests</h2>");
-            foreach (var row in waiting)
             {
-                html.Append("<p><b>" + H(row.Name) + "</b> " + H(row.Phone) + " · " + H(Rules.Pkr(row.Amount)) + " · " + H(row.Method) + " · " + H(row.Reference) + "</p>");
-                html.Append("<form action='/admin/finance/topup/" + row.Id + "' method=post class=fields>" + token);
-                html.Append("<input type=hidden name=decision value=Approve><button type=submit>Approve and add credit</button></form>");
-                html.Append("<form action='/admin/finance/topup/" + row.Id + "' method=post class=fields>" + token);
-                html.Append("<input type=hidden name=decision value=Reject><button type=submit>Reject</button></form>");
+                bool locked = policy.Enforce;
+                html.Append("<tr><td>" + H(Title(row.RiderId, row.RiderId.ToString()[..8])) + "</td><td>" + H(Money(row.Balance)) + "</td><td>" + H(Rules.Pkr(Grace(row, policy))) + "</td><td>" + (OnTrial(row) ? "Active" : "No") + "</td><td><span class='pill bad'>" + (locked ? "Locked" : "Debit") + "</span></td></tr>");
             }
-            html.Append("</section>");
+            html.Append("</tbody></table>");
+            if (!policy.Enforce) html.Append("<p class=cash-help>Blocking is off. These riders are listed, but they can still take rides until you turn blocking on.</p>");
         }
+        html.Append("</article>");
 
-        html.Append("<section class=panel><h2>Rider collections and credit</h2><p class=field-hint>Collected cash is what the customer paid the rider. It is not company income. Commission due is the cash book. Credit balance is the prepaid commission account. A cash settlement restores that same amount of credit. Do not also add credit for the same cash.</p>");
         var seen = new HashSet<Guid>();
         foreach (var row in collections)
         {
             seen.Add(row.Id);
-            var credit = credits.FirstOrDefault(x => x.RiderId == row.Id);
-            html.Append(RiderCard(token, row.Id, row.Name, row.Collected, row.Due, credit, policy, includeSettle: true));
+            html.Append(RiderCard(token, row.Id, Title(row.Id, row.Name), row.Collected, row.Due, credits.FirstOrDefault(x => x.RiderId == row.Id), policy, true, waiting.Where(x => x.RiderId == row.Id).ToList()));
         }
-        foreach (var credit in credits.Where(x => !seen.Contains(x.RiderId)))
-            html.Append(RiderCard(token, credit.RiderId, Who(credit.RiderId), 0, 0, credit, policy, includeSettle: false));
-        if (collections.Count == 0 && credits.Count == 0)
-            html.Append("<p>No fare collections yet. Completed rides will appear here by rider.</p>");
-        html.Append("</section>");
+        foreach (var id in ids.Where(x => !seen.Contains(x)))
+            html.Append(RiderCard(token, id, Title(id, id.ToString()[..8]), 0, 0, credits.FirstOrDefault(x => x.RiderId == id), policy, false, waiting.Where(x => x.RiderId == id).ToList()));
+        if (ids.Count == 0)
+            html.Append("<article class=settle-card><p class=cash-help>No fare collections yet. Completed rides will appear here by rider.</p></article>");
+        html.Append("</div>");
         return html.ToString();
     }
 
-    static string RiderCard(string token, Guid id, string name, long collected, long due, RiderCredit? credit, CreditPolicy policy, bool includeSettle)
+    static string RiderCard(string token, Guid id, string title, long collected, long due, RiderCredit? credit, CreditPolicy policy, bool includeSettle, IReadOnlyList<TopRow> tops)
     {
         long balance = credit?.Balance ?? 0;
         bool trial = credit != null && OnTrial(credit);
+        bool exhausted = credit != null && Exhausted(credit, policy);
+        bool locked = policy.Enforce && exhausted;
+        string safe = id.ToString("N");
         var html = new StringBuilder();
-        html.Append("<article class=panel><h2>" + H(name) + "</h2><dl class=facts>");
-        html.Append("<div><dt>Customer cash collected</dt><dd>" + H(Rules.Pkr(collected)) + "</dd></div>");
-        html.Append("<div><dt>Cash-book commission due</dt><dd>" + H(Rules.Pkr(due)) + "</dd></div>");
-        html.Append("<div><dt>Credit balance</dt><dd>" + H(Rules.Pkr(balance)) + "</dd></div>");
-        html.Append("<div><dt>Trial</dt><dd>" + (trial ? "Active until " + credit!.TrialEnd!.Value.AddHours(5).ToString("yyyy-MM-dd") : "No active trial") + "</dd></div>");
+        html.Append("<article class=settle-card><h2>Rider settlement — " + H(title) + "</h2><div class=settle-grid>");
+        html.Append("<div><p class=live-label>Live metrics</p><dl class=live-metrics>");
+        html.Append("<div><dt>Collected cash</dt><dd>" + H(Rules.Pkr(collected)) + "</dd></div>");
+        html.Append("<div><dt>Credit left</dt><dd>" + H(Money(balance)));
+        if (exhausted) html.Append(" <span class='pill bad'>Credit limit exceeded</span>");
+        html.Append("</dd></div>");
+        html.Append("<div><dt>Grace limit</dt><dd>" + H(Rules.Pkr(credit == null ? policy.Limit : Grace(credit, policy))) + "</dd></div>");
+        html.Append("<div><dt>Trial</dt><dd><span class='pill " + (trial ? "ok" : "muted") + "'>" + (trial ? "Active until " + credit!.TrialEnd!.Value.AddHours(5).ToString("yyyy-MM-dd") : "No active trial") + "</span></dd></div>");
+        html.Append("<div><dt>Status</dt><dd><span class='pill " + (locked || exhausted ? "bad" : "ok") + "'>" + (locked ? "Locked" : exhausted ? "Debit" : "Open") + "</span></dd></div>");
         html.Append("</dl>");
+        html.Append("<form action='/admin/finance/grace' method=post class='cash-form slim'>" + token + "<input type=hidden name=rider value='" + id + "'>");
+        html.Append("<label>This rider's limit (PKR, 0 uses the global limit)<input required type=number name=limit min=0 max=100000 step=1 value='" + ((credit?.Limit ?? 0) / 100) + "'></label>");
+        html.Append("<button type=submit>Save limit</button></form></div>");
+
+        html.Append("<div class=cash-tabs>");
+        html.Append("<input class=t-pay type=radio name='view-" + safe + "' id='pay-" + safe + "' checked>");
+        html.Append("<input class=t-top type=radio name='view-" + safe + "' id='top-" + safe + "'>");
+        html.Append("<div class=cash-tabbar><label class=for-pay for='pay-" + safe + "'>Add credit and settle</label><label class=for-top for='top-" + safe + "'>Top-up requests (" + tops.Count + ")</label></div>");
+        html.Append("<div class=t-pay-panel>");
         if (includeSettle)
         {
-            html.Append("<form action='/admin/settle' method=post class=fields>" + token);
+            html.Append("<form action='/admin/settle' method=post class='cash-form settle-book'>" + token);
             html.Append("<input type=hidden name=rider value='" + id + "'><input type=hidden name=operation value='" + Guid.NewGuid() + "'>");
-            html.Append("<label>Settle cash-book commission (paisa)<input required type=number name=amount></label>");
-            html.Append("<label>Reference<input required name=reason maxlength=160></label>");
-            html.Append("<button type=submit>Record settlement and restore credit</button></form>");
+            html.Append("<p class=cash-help>Cash the rider handed the office. Type the amount in paisa (100 paisa = PKR 1). Due now: <b>" + H(Rules.Pkr(due)) + "</b>. This puts the same amount back on credit. Do not also add credit for this cash.</p>");
+            html.Append("<div class=pay-grid>");
+            html.Append("<label>Amount (paisa)<input required type=number name=amount" + (due > 0 ? " value='" + due + "'" : "") + "></label>");
+            html.Append("<label>Receipt note<input required name=reason maxlength=160 placeholder='Cash receipt'></label>");
+            html.Append("<button type=submit>Record cash settlement</button></div></form>");
         }
-        html.Append("<form action='/admin/finance/credit' method=post class=fields>" + token + "<input type=hidden name=rider value='" + id + "'>");
-        html.Append("<label>Add credit (PKR)<input required type=number name=amount min=1 max=100000 step=1></label>");
-        html.Append("<label>Source<select name=method><option>Easypaisa</option><option>Bank</option><option>JazzCash</option><option>Company pool</option></select></label>");
-        html.Append("<label>Transaction ID<input required name=reference maxlength=80></label>");
-        html.Append("<button type=submit>Add credit</button></form>");
-        html.Append("<form action='/admin/finance/trial' method=post class=fields>" + token + "<input type=hidden name=rider value='" + id + "'>");
-        html.Append("<label>Trial unit<select name=unit><option>Days</option><option>Weeks</option><option>Months</option></select></label>");
+        html.Append("<form action='/admin/finance/credit' method=post class=cash-form>" + token + "<input type=hidden name=rider value='" + id + "'>");
+        html.Append("<div class=pay-grid>");
+        html.Append("<label>Amount (PKR)<input required type=number name=amount min=1 max=100000 step=0.01 placeholder='Enter amount'></label>");
+        html.Append("<label>Payment source<select name=method><option>Easypaisa</option><option>JazzCash</option><option>Bank</option><option>Company pool</option></select></label>");
+        html.Append("<label class=span-2>Transaction ID / reference<input required name=reference maxlength=80 placeholder='e.g. EP-1029481 or cash receipt'></label>");
+        html.Append("<button class=navy type=submit>Add credit</button></div></form></div>");
+        html.Append("<div class=t-top-panel>");
+        if (tops.Count == 0) html.Append("<p class=cash-help>No top-up is waiting for this rider.</p>");
+        foreach (var row in tops)
+        {
+            html.Append("<div class=top-row><div><b>" + H(Rules.Pkr(row.Amount)) + "</b><span>" + H(row.Method) + " · " + H(row.Reference) + "</span></div>");
+            html.Append("<form action='/admin/finance/topup/" + row.Id + "' method=post>" + token + "<input type=hidden name=decision value=Approve><button class=ok type=submit>Approve</button></form>");
+            html.Append("<form action='/admin/finance/topup/" + row.Id + "' method=post>" + token + "<input type=hidden name=decision value=Reject><button class=ghost type=submit>Reject</button></form></div>");
+        }
+        html.Append("</div></div></div>");
+        html.Append("<div class=trial-strip><h3>Grant free trial</h3>");
+        html.Append("<form action='/admin/finance/trial' method=post class='cash-form trial-form'>" + token + "<input type=hidden name=rider value='" + id + "'>");
+        html.Append("<label>Unit<select name=unit><option>Days</option><option>Weeks</option><option selected>Months</option></select></label>");
         html.Append("<label>Duration<input required type=number name=duration min=1 max=36 step=1 value=1></label>");
-        html.Append("<button type=submit>Activate free trial</button></form>");
-        html.Append("<form action='/admin/finance/grace' method=post class=fields>" + token + "<input type=hidden name=rider value='" + id + "'>");
-        html.Append("<label>This rider's grace (PKR, 0 uses the default)<input required type=number name=limit min=0 max=100000 step=1 value='" + ((credit?.Limit ?? 0) / 100) + "'></label>");
-        html.Append("<button type=submit>Save rider grace</button></form></article>");
+        html.Append("<label>Notes<input name=notes maxlength=160 placeholder='Special promotion trial'></label>");
+        html.Append("<button class=ok type=submit>Activate free trial</button></form></div></article>");
         return html.ToString();
     }
+
+    static string Money(long paisa) => paisa < 0 ? "-" + Rules.Pkr(-paisa) : Rules.Pkr(paisa);
+
+    static string Mark(string name) => name switch
+    {
+        "clock" => "<svg aria-hidden='true' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.8'><circle cx='12' cy='12' r='8'/><path d='M12 7v5l3 2'/></svg>",
+        "card" => "<svg aria-hidden='true' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.8'><rect x='3' y='5' width='18' height='14' rx='2'/><path d='M3 10h18'/></svg>",
+        _ => "<svg aria-hidden='true' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.8'><path d='M20 8H5a2 2 0 0 1 0-4l11-2v6M4 8v10a2 2 0 0 0 2 2h14V8zM20 12h-5v4h5'/></svg>"
+    };
 
     static string H(string? value) => System.Net.WebUtility.HtmlEncode(value ?? "");
 
@@ -363,9 +389,11 @@ public static class RiderCredits
         });
     }
 
-    public static async Task GrantTrial(RideDb db, Guid riderId, string unit, int duration, string admin)
+    public static async Task GrantTrial(RideDb db, Guid riderId, string unit, int duration, string admin, string? notes = null)
     {
         if (duration is < 1 or > 36) throw new RuleError("Enter a trial length from 1 to 36.", 400);
+        notes = string.IsNullOrWhiteSpace(notes) ? null : notes.Trim();
+        if (notes is { Length: > 160 }) notes = notes[..160];
         var start = DateTime.UtcNow;
         DateTime end = unit.ToLowerInvariant() switch
         {
@@ -379,7 +407,7 @@ public static class RiderCredits
         db.Add(new CreditEntry
         {
             RiderId = riderId, Kind = "Trial", Amount = 0, BalanceAfter = wallet.Balance, Method = "Trial",
-            Note = "Granted " + duration + " " + unit + " by " + admin, Admin = admin, Created = start
+            Note = "Granted " + duration + " " + unit + " by " + admin + (string.IsNullOrWhiteSpace(notes) ? "" : " · " + notes.Trim()), Admin = admin, Created = start
         });
     }
 
@@ -410,3 +438,4 @@ public static class RiderCredits
 }
 
 public sealed record TopUpInput(long Amount, string Method, string Reference);
+record TopRow(Guid Id, Guid RiderId, long Amount, string Method, string Reference);

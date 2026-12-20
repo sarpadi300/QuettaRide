@@ -91,38 +91,52 @@ public partial class Home
     async Task CreditWallet()
     {
         var account = await api.Call("partner/credit");
-        Start("credit", L("Commission credit", "کمیشن کریڈٹ"));
-        Notice(L("This pays the company commission. It is not the cash you earned from rides.",
-            "یہ کمپنی کا کمیشن ہے۔ یہ سواری سے کمائی ہوئی رقم نہیں۔"));
-        Card(Stat(L("Credit balance", "کریڈٹ بیلنس"), account.Money("balance")),
-            Stat(L("Grace limit", "حد"), account.Money("limit")));
-        if (account["trial"]?.GetValue<bool>() == true)
-            Notice(L("Free trial is active. Commission is not taken from this credit.", "مفت مدت چل رہی ہے۔ اس کریڈٹ سے کمیشن نہیں کٹے گا۔"));
-        if (account["blocked"]?.GetValue<bool>() == true && account.Str("message").Length > 0)
-            Notice(account.Str("message"));
-        if (account.Str("easypaisa").Length > 0) Card(Stat("EasyPaisa", account.Str("easypaisa")));
-        if (account.Str("jazzCash").Length > 0) Card(Stat("JazzCash", account.Str("jazzCash")));
-        if (account.Str("bank").Length > 0) Card(Stat(L("Bank", "بینک"), account.Str("bank")));
-        Section(L("I have paid", "میں نے رقم بھیج دی"));
+        Start("credit", L("Credit", "کریڈٹ"));
+        PartnerSurface();
+        long left = (long)account.Num("balance");
+        bool trial = account["trial"]?.GetValue<bool>() == true;
+        bool blocked = account["blocked"]?.GetValue<bool>() == true;
+        var hero = new VerticalStackLayout { Spacing = 4 };
+        hero.Add(Ink(L("CREDIT LEFT", "باقی کریڈٹ"), 11, "#94A3B8", true));
+        hero.Add(Ink("PKR " + Rupees(left), 32, left < 0 ? "#FCA5A5" : "#4ADE80", true));
+        hero.Add(Ink(L("For the company. Not the money you earned.", "کمپنی کے لیے۔ آپ کی کمائی نہیں۔"), 13, "#CBD5E1"));
+        if (trial) hero.Add(Ink(L("Free trial. You can take rides.", "مفت مدت۔ آپ سواری لے سکتے ہیں۔"), 13, "#4ADE80", true));
+        if (blocked) hero.Add(Ink(L("Credit finished. Send money to take rides.", "کریڈٹ ختم۔ سواری کے لیے رقم بھیجیں۔"), 13, "#FCA5A5", true));
+        DeskCard(hero, 12);
+        bool anyNumber = false;
+        void Number(string title, string value)
+        {
+            if (value.Length == 0) return;
+            anyNumber = true;
+            var line = new VerticalStackLayout { Spacing = 2 };
+            line.Add(Ink(title, 12, "#94A3B8"));
+            line.Add(Ink(value, 18, "#F8FAFC", true));
+            DeskCard(line, 12);
+        }
+        Number("EasyPaisa", account.Str("easypaisa"));
+        Number("JazzCash", account.Str("jazzCash"));
+        Number(L("Bank", "بینک"), account.Str("bank"));
+        if (!anyNumber)
+            Body.Add(Ink(L("Ask the office where to send the money.", "دفتر سے پوچھیں رقم کہاں بھیجنی ہے۔"), 13, "#FBBF24"));
+        Body.Add(Ink(L("I SENT THE MONEY", "میں نے رقم بھیج دی"), 11, "#94A3B8", true));
         var amount = Field(L("Amount (PKR)", "رقم (روپے)"), "", Keyboard.Numeric);
-        var reference = Field(L("Transaction ID", "ٹرانزیکشن نمبر"));
+        var reference = Field(L("Transaction number", "ٹرانزیکشن نمبر"));
         reference.MaxLength = 80;
         async Task Send(string method)
         {
             if (!decimal.TryParse(amount.Text, NumberStyles.AllowDecimalPoint, CultureInfo.CurrentCulture, out var rupees) ||
                 rupees is <= 0 or > 100_000 || decimal.Round(rupees, 2) != rupees)
-                throw new InvalidOperationException(L("Enter a valid amount in PKR.", "روپوں میں درست رقم درج کریں۔"));
+                throw new InvalidOperationException(L("Enter the amount.", "رقم لکھیں۔"));
             if (string.IsNullOrWhiteSpace(reference.Text))
-                throw new InvalidOperationException(L("Enter the transaction ID.", "ٹرانزیکشن نمبر درج کریں۔"));
+                throw new InvalidOperationException(L("Enter the transaction number.", "ٹرانزیکشن نمبر لکھیں۔"));
             await api.Call("partner/credit/topup", new { amount = (long)(rupees * 100), method, reference = reference.Text.Trim() });
             await CreditWallet();
         }
         Button("EasyPaisa", () => Send("Easypaisa"));
         Button("JazzCash", () => Send("JazzCash"), secondary: true);
-        Button(L("Bank transfer", "بینک"), () => Send("Bank"), secondary: true);
-        Section(L("Requests", "درخواستیں"));
+        Button(L("Bank", "بینک"), () => Send("Bank"), secondary: true);
         foreach (var row in account["pending"]?.AsArray().OfType<JsonNode>() ?? [])
-            Card(Stat(row.Str("method") + " · " + row.Money("amount"), row.Str("state")), Caption(row.Str("reference")));
+            Body.Add(Ink(row.Str("method") + "  " + row.Money("amount") + "  ·  " + row.Str("state"), 13, "#E2E8F0"));
         Back(RiderHome);
     }
 

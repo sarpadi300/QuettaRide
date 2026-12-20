@@ -47,11 +47,12 @@ public partial class Home
         return button;
     }
 
-    async Task<(long Today, int TodayRides, int Total, long Wallet, double Stars, int Reviews, long Earned)> PartnerFigures()
+    async Task<(long Today, int TodayRides, int Total, long Wallet, double Stars, int Reviews, long Earned, long Credit, bool Trial)> PartnerFigures()
     {
-        long today = 0, wallet = 0, earned = 0;
+        long today = 0, wallet = 0, earned = 0, credit = 0;
         int todayRides = 0, total = 0, reviews = 0;
         double stars = 0;
+        bool trial = false;
         try
         {
             var earn = await api.Call("partner/earnings");
@@ -65,7 +66,14 @@ public partial class Home
         catch (Exception) { }
         try { wallet = (long)(await api.Call("wallet")).Num("available"); }
         catch (Exception) { }
-        return (today, todayRides, total, wallet, stars, reviews, earned);
+        try
+        {
+            var row = await api.Call("partner/credit");
+            credit = (long)row.Num("balance");
+            trial = row["trial"]?.GetValue<bool>() == true;
+        }
+        catch (Exception) { }
+        return (today, todayRides, total, wallet, stars, reviews, earned, credit, trial);
     }
 
     async Task SetPartnerOnline(bool online)
@@ -162,7 +170,9 @@ public partial class Home
         DeskCard(StatStrip(
             ("PKR " + Rupees(stats.Today), L("Today's cash", "آج کی نقدی"), false),
             (stats.TodayRides.ToString(CultureInfo.InvariantCulture), L("Rides done", "مکمل سواریاں"), false),
-            ("PKR " + Rupees(stats.Wallet), L("Wallet", "والیٹ"), true)));
+            ("PKR " + Rupees(stats.Credit), L("Credit left", "باقی کریڈٹ"), true)));
+        if (stats.Credit < 0)
+            Body.Add(Ink(L("Credit is low. Send money to the company.", "کریڈٹ کم ہے۔ کمپنی کو رقم بھیجیں۔"), 12, "#FCA5A5"));
         if (DemoGps)
             Body.Add(Ink(L("Using the test location at Quetta Station.", "کوئٹہ اسٹیشن کا آزمائشی مقام استعمال ہو رہا ہے۔"), 11, "#94A3B8"));
         if (!RideClient.TestingBuild && !online && info["development"]?.GetValue<bool>() == true)
@@ -191,10 +201,10 @@ public partial class Home
         if (FeatureOn("Bonus"))
             DeskLine(LooseRow(), L("Targets & bonuses", "اہداف اور بونس"), L("Weekly target and earnings", "ہفتہ وار ہدف اور آمدنی"), BonusProgress, true);
         DeskLine(LooseRow(), L("Scheduled pickups", "مقررہ روانگیاں"), L("Departures and passengers", "روانگیاں اور مسافر"), () => CommuteHome(), true);
-        DeskLine(LooseRow(), L("Earnings & settlements", "آمدنی اور ادائیگیاں"), L("Cash you earned. Not company commission.", "آپ کی کمائی۔ کمپنی کا کمیشن نہیں۔"), Earnings, true);
-        DeskLine(LooseRow(), L("Commission credit", "کمیشن کریڈٹ"), L("Prepaid credit for company commission", "کمپنی کمیشن کا کریڈٹ"), CreditWallet, true);
+        DeskLine(LooseRow(), L("Your earnings", "آپ کی کمائی"), L("Money from rides", "سواری کی رقم"), Earnings, true);
+        DeskLine(LooseRow(), L("Credit left", "باقی کریڈٹ"), (stats.Trial ? L("Free trial · ", "مفت مدت · ") : "") + "PKR " + Rupees(stats.Credit), CreditWallet, true);
         if (!blocked && info["manualRidePayments"]?.GetValue<bool>() == true)
-            DeskLine(LooseRow(), L("Rider commission", "رائیڈر کمیشن"), L("Credits, dues and receiving numbers", "کریڈٹ، واجبات اور وصولی نمبر"), CommissionAccount, true);
+            DeskLine(LooseRow(), L("My payment number", "میرا نمبر"), L("Where customers send your fare", "گاہک کرایہ یہاں بھیجیں"), CommissionAccount, true);
         DeskLine(LooseRow(), L("Partner lessons", "پارٹنر کی تربیت"), L("Lessons and knowledge check", "اسباق اور سوالات"), () => Training(), true);
     }
 
@@ -283,21 +293,27 @@ public partial class Home
                 StatStrip(
                     (stats.Total.ToString(CultureInfo.InvariantCulture), L("Total rides", "کل سواریاں"), false),
                     ("PKR " + Rupees(stats.Today), L("Today's cash", "آج کی نقدی"), false),
-                    ("PKR " + Rupees(stats.Wallet), L("Wallet", "والیٹ"), true)),
+                    ("PKR " + Rupees(stats.Credit), L("Credit left", "باقی کریڈٹ"), true)),
                 new BoxView { HeightRequest = 1, Color = C("#1E293B"), Margin = new Thickness(8, 2) },
                 new Label
                 {
-                    Text = L("Total earned", "کل آمدنی") + "  ·  PKR " + Rupees(stats.Earned),
-                    FontSize = 14, FontAttributes = FontAttributes.Bold, TextColor = C("#FBBF24"),
-                    HorizontalTextAlignment = TextAlignment.Center, Margin = new Thickness(0, 8, 0, 4)
+                    Text = L("Credit left", "باقی کریڈٹ") + "  ·  PKR " + Rupees(stats.Credit) + (stats.Trial ? L("  ·  Free trial", "  ·  مفت مدت") : ""),
+                    FontSize = 16, FontAttributes = FontAttributes.Bold, TextColor = C(stats.Credit < 0 ? "#FCA5A5" : "#4ADE80"),
+                    HorizontalTextAlignment = TextAlignment.Center, Margin = new Thickness(0, 8, 0, 2)
+                },
+                new Label
+                {
+                    Text = L("Your earnings", "آپ کی کمائی") + "  ·  PKR " + Rupees(stats.Earned),
+                    FontSize = 13, TextColor = C("#FBBF24"),
+                    HorizontalTextAlignment = TextAlignment.Center, Margin = new Thickness(0, 0, 0, 6)
                 }
             }
         });
         var menu = new VerticalStackLayout { Spacing = 0 };
         string docHint = approved ? L("CNIC and licence on file", "شناختی کارڈ اور لائسنس محفوظ") : ReviewLabel(profile.Str("review"));
         DeskLine(menu, L("Vehicle & documents", "گاڑی اور دستاویزات"), docHint, OpenPartnerFile);
-        DeskLine(menu, L("Earnings & wallet", "آمدنی اور والیٹ"), L("Cash you earned", "آپ کی کمائی"), Earnings);
-        DeskLine(menu, L("Commission credit", "کمیشن کریڈٹ"), L("Not your ride earnings", "سواری کی آمدنی نہیں"), CreditWallet);
+        DeskLine(menu, L("Your earnings", "آپ کی کمائی"), L("Money from rides", "سواری کی رقم"), Earnings);
+        DeskLine(menu, L("Credit left", "باقی کریڈٹ"), "PKR " + Rupees(stats.Credit), CreditWallet);
         DeskLine(menu, L("Trip & ride history", "سفر کی تاریخ"), L("Completed and cancelled", "مکمل اور منسوخ"), History);
         string steps = CounterText();
         DeskLine(menu, L("Bidding & offer settings", "بولی اور پیشکش"), L("Admin increments: ", "ایڈمن اضافہ: ") + steps, BiddingSettings);

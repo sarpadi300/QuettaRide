@@ -383,7 +383,7 @@ public static partial class AdminEndpoints
         var form = await ctx.Request.ReadFormAsync();
         if (!Guid.TryParse(form["rider"], out var rider)) throw new RuleError("Choose a rider.", 400);
         if (!int.TryParse(form["duration"], out var duration)) throw new RuleError("Enter the trial length.", 400);
-        await RiderCredits.GrantTrial(db, rider, form["unit"].ToString(), duration, ctx.User.Identity!.Name!);
+        await RiderCredits.GrantTrial(db, rider, form["unit"].ToString(), duration, ctx.User.Identity!.Name!, form["notes"].ToString());
         Audit(db, ctx.User, "Rider trial", rider.ToString(), form["unit"].ToString());
         return Results.Redirect("/admin/finance");
     }
@@ -425,8 +425,9 @@ public static partial class AdminEndpoints
                          group parcel by new{rider.Id,rider.Name} into g orderby g.Key.Name,g.Key.Id
                          select new{g.Key.Name,Collected=g.Sum(x=>x.CollectedPaisa)??0}).ToListAsync();
         if(goods.Count>0)
-            body.Append(Panel("Goods cash on delivery","<p class=field-hint>Goods money collected for the sender. This is not rider earnings and not company commission.</p><dl class=facts>"+string.Concat(goods.Select(g=>Fact(g.Name,Rules.Pkr(g.Collected))))+"</dl>"));
-        return ConsolePage(ctx,"Cash & settlement","Company commission and rider credit are separate from what the rider earned.",body.ToString(),
+            body.Append("<article class=settle-card><h2>Goods cash on delivery</h2><p class=cash-help>Goods money for the sender. Not rider earnings. Not company commission.</p><ul class=goods-list>"+
+                string.Concat(goods.Select(g=>"<li><span>"+E(g.Name)+"</span><b>"+E(Rules.Pkr(g.Collected))+"</b><span class='pill muted'>Collected</span></li>"))+"</ul></article>");
+        return ConsolePage(ctx,"Cash & settlement","Reconcile rider collections, prepaid credits, trials, and company earned commission.",body.ToString(),
             $"<a class=action href=/admin/finance.csv>{Icon("download")}Download collection report</a>");
     }
 
