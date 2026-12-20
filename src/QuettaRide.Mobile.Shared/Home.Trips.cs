@@ -219,63 +219,38 @@ public partial class Home
     async Task Earnings()
     {
         var figures = await api.Call("partner/earnings");
-        JsonNode? commission = null;
-        try { commission = await api.Call("partner/commission"); } catch (Exception) { }
+        JsonNode? credit = null;
+        try { credit = await api.Call("partner/credit"); } catch (Exception) { }
         Start("earnings", L("Earnings", "آمدنی"));
         PartnerSurface();
-        long due = (long)figures.Num("due");
-        long credit = commission == null ? 0 : (long)commission.Num("credit");
-        var net = new VerticalStackLayout { Spacing = 8 };
-        net.Add(Ink(L("EARNINGS", "آمدنی"), 10, "#64748B", true));
-        var netRow = new Grid { ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Star) }, ColumnSpacing = 8 };
-        netRow.Add(EarnBox(L("Today's net", "آج کی خالص"), "PKR " + Rupees((long)figures.Num("todayNet")), "#4ADE80"));
-        netRow.Add(EarnBox(L("Total net", "کل خالص"), "PKR " + Rupees((long)figures.Num("net")), "#FBBF24"), 1, 0);
-        net.Add(netRow);
-        var slab = new Button
-        {
-            Text = L("Rider commission & slab details  ›", "کمیشن اور سلیب  ›"),
-            BackgroundColor = Colors.Transparent, TextColor = C("#CBD5E1"), HorizontalOptions = LayoutOptions.Fill,
-            FontSize = 12, FontAttributes = FontAttributes.Bold, TextTransform = TextTransform.None, Padding = new Thickness(0, 4)
-        };
-        slab.Clicked += (_, _) => _ = Run(CommissionAccount);
-        net.Add(slab);
-        DeskCard(net, 10);
-        var cash = new VerticalStackLayout { Spacing = 8 };
-        cash.Add(Ink(L("CASH & COMMISSION", "نقد اور کمیشن"), 10, "#64748B", true));
-        var cashRow = new Grid { ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Star) }, ColumnSpacing = 8, RowDefinitions = { new RowDefinition(GridLength.Auto), new RowDefinition(GridLength.Auto) }, RowSpacing = 8 };
-        cashRow.Add(EarnBox(L("Cash collected", "وصول شدہ نقد"), "PKR " + Rupees((long)figures.Num("held")), "#F8FAFC"));
-        cashRow.Add(EarnBox(L("Commission charged", "کل کمیشن"), "PKR " + Rupees((long)figures.Num("commission")), "#F8FAFC"), 1, 0);
-        cashRow.Add(EarnBox(L("Commission settled", "ادا شدہ"), "PKR " + Rupees((long)figures.Num("settled")), "#4ADE80"), 0, 1);
-        cashRow.Add(EarnBox(L("Commission due", "واجب"), "PKR " + Rupees(due), due > 0 ? "#FCA5A5" : "#4ADE80"), 1, 1);
-        cash.Add(cashRow);
-        if (due > 0)
-        {
-            var settle = new Button
-            {
-                Text = L("Settle Now (PKR ", "اب ادا کریں (PKR ") + Rupees(due) + ")",
-                BackgroundColor = C("#EAB308"), TextColor = C("#080E1A"), FontAttributes = FontAttributes.Bold,
-                CornerRadius = 10, HeightRequest = 42, TextTransform = TextTransform.None
-            };
-            settle.Clicked += (_, _) => SettleSheet(due, credit, commission);
-            cash.Add(settle);
-        }
-        DeskCard(cash, 10);
-        var extra = new VerticalStackLayout { Spacing = 6 };
-        extra.Add(Ink(L("SETTLEMENTS & BONUSES", "ادائیگی اور بونس"), 10, "#64748B", true));
-        var bonus = new Button
-        {
-            Text = L("Weekly ride bonus  ›", "ہفتہ وار بونس  ›"),
-            BackgroundColor = Colors.Transparent, TextColor = Colors.White, HorizontalOptions = LayoutOptions.Start,
-            FontAttributes = FontAttributes.Bold, TextTransform = TextTransform.None, Padding = 0
-        };
-        bonus.Clicked += (_, _) => _ = Run(BonusProgress);
-        extra.Add(bonus);
-        extra.Add(MoneyLine(L("Wallet credit balance", "والیٹ کریڈٹ"), "PKR " + Rupees(credit), "#4ADE80"));
-        var settlements = figures["settlements"]!.AsArray();
-        if (settlements.Count == 0) extra.Add(Ink(L("No payout yet", "ابھی کوئی ادائیگی نہیں"), 12, "#94A3B8"));
-        foreach (var row in settlements.Take(3))
-            extra.Add(MoneyLine(TripDate(row.Str("created")), row.Money("amount"), "#FBBF24"));
-        DeskCard(extra, 10);
+        long earnedToday = (long)figures.Num("todayNet");
+        long earnedAll = (long)figures.Num("net");
+        long cash = (long)figures.Num("held");
+        long left = credit == null ? 0 : (long)credit.Num("balance");
+        bool trial = credit?["trial"]?.GetValue<bool>() == true;
+        bool blocked = credit?["blocked"]?.GetValue<bool>() == true;
+        var earned = new VerticalStackLayout { Spacing = 8 };
+        earned.Add(Ink(L("MONEY YOU EARNED", "آپ کی کمائی"), 11, "#94A3B8", true));
+        var row = new Grid { ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Star) }, ColumnSpacing = 8 };
+        row.Add(EarnBox(L("Today", "آج"), "PKR " + Rupees(earnedToday), "#4ADE80"));
+        row.Add(EarnBox(L("All rides", "کل سواریاں"), "PKR " + Rupees(earnedAll), "#FBBF24"), 1, 0);
+        earned.Add(row);
+        earned.Add(Ink(L("This is your money.", "یہ آپ کی رقم ہے۔"), 13, "#CBD5E1"));
+        if (cash > 0)
+            earned.Add(Ink(L("Cash from customers: PKR ", "گاہکوں کا نقد: PKR ") + Rupees(cash), 13, "#E2E8F0", true));
+        DeskCard(earned, 12);
+        var box = new VerticalStackLayout { Spacing = 4 };
+        box.Add(Ink(L("CREDIT LEFT", "باقی کریڈٹ"), 11, "#94A3B8", true));
+        box.Add(Ink("PKR " + Rupees(left), 28, left < 0 ? "#FCA5A5" : "#4ADE80", true));
+        box.Add(Ink(trial
+            ? L("Free trial. You can take rides.", "مفت مدت۔ آپ سواری لے سکتے ہیں۔")
+            : blocked
+                ? L("Credit finished. Send money to take rides.", "کریڈٹ ختم۔ سواری کے لیے رقم بھیجیں۔")
+                : L("For the company. Not your earnings.", "کمپنی کے لیے۔ آپ کی کمائی نہیں۔"), 13, blocked ? "#FCA5A5" : "#CBD5E1"));
+        DeskCard(box, 12);
+        var pay = GreenButton(blocked || left < 0 ? L("I sent the money", "میں نے رقم بھیج دی") : L("Add credit", "کریڈٹ شامل کریں"), () => CreditWallet());
+        if (blocked || left < 0) { pay.BackgroundColor = C("#EAB308"); pay.TextColor = C("#080E1A"); }
+        Body.Add(pay);
         Body.Add(GreenButton(L("Back to ride", "سواری پر واپس"), () => Dashboard()));
     }
 
@@ -289,52 +264,6 @@ public partial class Home
             Content = box, BackgroundColor = C("#080E1A"), Stroke = C("#1E293B"), StrokeThickness = 1,
             StrokeShape = new RoundRectangle { CornerRadius = 8 }
         };
-    }
-
-    void SettleSheet(long due, long credit, JsonNode? commission)
-    {
-        var dim = new Grid { BackgroundColor = Color.FromRgba(2, 6, 23, 0.75) };
-        void Close() { if (Content is Grid page && page.Children.Contains(dim)) page.Remove(dim); }
-        var tap = new TapGestureRecognizer();
-        tap.Tapped += (_, _) => Close();
-        dim.GestureRecognizers.Add(tap);
-        var stack = new VerticalStackLayout { Spacing = 8, Padding = new Thickness(14, 14, 14, 22) };
-        var head = new Grid { ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) } };
-        head.Add(new Label { Text = L("Settle PKR ", "ادا کریں PKR ") + Rupees(due), TextColor = Colors.White, FontAttributes = FontAttributes.Bold, FontSize = 16 });
-        var x = new Button { Text = "✕", TextColor = C("#FCA5A5"), BackgroundColor = Colors.Transparent, WidthRequest = 36, FontSize = 18 };
-        x.Clicked += (_, _) => Close();
-        head.Add(x, 1, 0);
-        stack.Add(head);
-        void Option(string title, string hint, Func<Task> act)
-        {
-            var row = new Grid { Padding = new Thickness(12, 12), ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) } };
-            row.Add(new Label { Text = title, TextColor = Colors.White, FontAttributes = FontAttributes.Bold, VerticalOptions = LayoutOptions.Center });
-            row.Add(new Label { Text = hint, TextColor = C("#FBBF24"), FontSize = 12, VerticalOptions = LayoutOptions.Center }, 1, 0);
-            var box = new Border { Content = row, BackgroundColor = C("#080E1A"), Stroke = C("#334155"), StrokeThickness = 1, StrokeShape = new RoundRectangle { CornerRadius = 10 } };
-            Tap(box, async () => { Close(); await act(); });
-            stack.Add(box);
-        }
-        if (credit > 0)
-            Option(L("Wallet credit PKR ", "والیٹ کریڈٹ PKR ") + Rupees(credit), L("Shown on the slip", "رسید پر"), () => CommissionAccount());
-        foreach (var method in new[] { "Easypaisa", "JazzCash" })
-        {
-            string number = commission?.Str(method == "JazzCash" ? "jazzCash" : "easypaisa") ?? "";
-            string pay = method;
-            if (number.Length == 0)
-                Option(L("Pay via ", "ادائیگی ") + pay, L("Open account", "اکاؤنٹ"), () => CommissionAccount());
-            else
-                Option(L("Pay via ", "ادائیگی ") + pay, "PKR " + Rupees(due), () => CommissionSlip(pay, number, "After", due));
-        }
-        var sheet = new Border
-        {
-            Content = stack, BackgroundColor = C("#111D32"), StrokeThickness = 0, VerticalOptions = LayoutOptions.End,
-            StrokeShape = new RoundRectangle { CornerRadius = new CornerRadius(18, 18, 0, 0) }
-        };
-        var keep = new TapGestureRecognizer();
-        keep.Tapped += (_, _) => { };
-        sheet.GestureRecognizers.Add(keep);
-        dim.Add(sheet);
-        if (Content is Grid root) root.Add(dim);
     }
 
     async Task DemoFix()

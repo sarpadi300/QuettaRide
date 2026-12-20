@@ -874,6 +874,8 @@ public partial class Home
             await CustomerProfile();
         });
         var displayName = profile?.Str("name") is { Length: > 0 } person ? person : L("Your profile", "آپ کا پروفائل");
+        long rideCredit = 0;
+        try { rideCredit = (long)(await api.Call("wallet")).Num("available"); } catch (Exception) { }
         var heroBody = new VerticalStackLayout { Padding = new Thickness(12, 18, 12, 16), Spacing = 6 };
         heroBody.Add(ring);
         heroBody.Add(new Label
@@ -882,6 +884,13 @@ public partial class Home
             TextColor = C("#1F2937"), HorizontalTextAlignment = TextAlignment.Center
         });
         heroBody.Add(new Label { Text = L("Tap the photo to change it", "تصویر بدلنے کے لیے ٹیپ کریں"), FontSize = 12, TextColor = C("#6B7280"), HorizontalTextAlignment = TextAlignment.Center });
+        heroBody.Add(new Label
+        {
+            Text = L("Credit left", "باقی کریڈٹ") + "   Rs. " + Rupees(rideCredit),
+            FontSize = 18, FontAttributes = FontAttributes.Bold, TextColor = C("#15803D"),
+            HorizontalTextAlignment = TextAlignment.Center
+        });
+        heroBody.Add(new Label { Text = L("For your rides", "سواری کے لیے"), FontSize = 12, TextColor = C("#6B7280"), HorizontalTextAlignment = TextAlignment.Center });
         var hero = new Border
         {
             Content = heroBody,
@@ -913,7 +922,7 @@ public partial class Home
         Row("menu_home", L("Home", "ہوم"), "ہوم", () => Dashboard());
         Row("menu_bell", L("Missed Call", "کال"), "مسڈ کال", CallSupport);
         Row("menu_calendar", L("Bookings", "بکنگ"), "تفصیلات", BookingsHome);
-        Row("menu_wallet", L("Wallet", "والیٹ"), "بٹوا", WalletHome);
+        Row("menu_wallet", L("Credit left", "باقی کریڈٹ"), "Rs. " + Rupees(rideCredit), WalletHome);
         Row("menu_headset", L("Contact Us", "رابطہ"), "رابطہ", ContactUs);
         var lang = new Grid
         {
