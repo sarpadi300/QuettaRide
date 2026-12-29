@@ -19,6 +19,7 @@ public static partial class AdminEndpoints
         Input(key,label,"number",(value/(decimal)scale).ToString("0.##",CultureInfo.InvariantCulture),scale==1?"min=0 step=1":"min=0 step=0.01");
     static void MapCommerce(RouteGroupBuilder admin){
         admin.MapGet("/reports",ReportsPage);
+        admin.MapGet("/people/customers.pdf", CustomersPdf);
         admin.MapGet("/people/{role}",PeoplePage);
         admin.MapGet("/people/{role}/{id:guid}",PersonPage);
         admin.MapGet("/people/customers/{id:guid}/official.pdf",CustomerOfficialPdf);

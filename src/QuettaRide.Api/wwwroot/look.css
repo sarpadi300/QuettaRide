@@ -437,6 +437,28 @@ form.rider-file > button { align-self: flex-end; }
   form.rider-file .span-2 { grid-column: auto; }
 }
 
+@media print {
+  html, body, .shell, .workspace, .table-scroll, main, .panel {
+    overflow: visible !important;
+    height: auto !important;
+    max-height: none !important;
+    background: #fff !important;
+    color: #0f172a !important;
+  }
+  .rail, .ops-bar, .heading-tools, .no-print, .global-search { display: none !important; }
+  .metrics > div.metric, .stat-board .metric, .doc-table th, .desk-table th {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+  .workspace input, .workspace select, .workspace textarea, .profile-grid input {
+    color: #0f172a !important;
+    background: #fff !important;
+  }
+  table, .print-data, .profile-grid, .mini-stats { visibility: visible !important; opacity: 1 !important; }
+  thead { display: table-header-group; }
+  tr { break-inside: avoid; }
+}
+
 /* Readable KPI cards, including the old pale complaints card, plus trick alerts. */
 .metrics > div.metric.hot,
 .metrics > div.metric.danger,
@@ -507,4 +529,12 @@ form.rider-file > button { align-self: flex-end; }
 @media (max-width: 900px) {
   .trick-head { flex-direction: column; }
   .trick-actions { min-width: 0; }
+}
+@media print {
+  .fields, .profile-grid, .panel, table, .desk-table, .report-table { display: block !important; visibility: visible !important; }
+  .fields { overflow: visible !important; height: auto !important; }
+  table { display: table !important; }
+  thead { display: table-header-group !important; }
+  tr { display: table-row !important; }
+  td, th { display: table-cell !important; color: #0f172a !important; }
 }

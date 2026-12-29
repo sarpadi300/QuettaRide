@@ -194,11 +194,14 @@ public static partial class SiteDesk
         }
         else
         {
-            var view = Present(page.Title, page.Body);
+            var view = Present(page.Title, page.Body, page.Slug);
             intro = view.Subtitle;
             pills = view.Pills.Length == 0 ? "" : "<div class=pills>" + view.Pills + "</div>";
             homeBand = view.Html;
         }
+        string stage = page.Home
+            ? $"<section class=hero><h1>{H("City Ride (C-Ride) — Rides & deliveries across Quetta")}</h1><p>{intro}</p>{pills}<div class=actions><a class=get href='/downloads/QuettaRide-Customer.apk'>Download app</a>{call}{pdf}</div></section>{homeBand}"
+            : homeBand;
         var html = $$"""
             <!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>
             <title>{{System.Net.WebUtility.HtmlEncode(page.Title)}} · City Ride</title>
@@ -247,6 +250,33 @@ public static partial class SiteDesk
             article.doc blockquote{margin:.6rem 0;padding:.55rem .75rem;background:#fff4f4;border-left:4px solid #b91c1c}
             article.doc [dir=rtl]{text-align:right}
             .read{width:min(960px,94vw);margin:18px auto 32px;background:#fff;border:1px solid #e2e8f0;border-radius:16px;box-shadow:0 10px 28px #0f172a14;padding:28px 34px 32px;color:#1e293b;line-height:1.7}
+            .doc-shell{width:min(1100px,96vw);margin:18px auto 32px;background:#fff;border:1px solid #e2e8f0;border-radius:18px;box-shadow:0 16px 40px #0f172a18;display:grid;grid-template-columns:250px minmax(0,1fr);overflow:hidden}
+            .doc-toc{background:#f8fafc;border-right:1px solid #e2e8f0;padding:18px 14px 24px}
+            .doc-toc strong{display:block;color:#94a3b8;font-size:11px;letter-spacing:.08em;margin:0 0 10px}
+            .doc-toc nav{position:sticky;top:12px;display:flex;flex-direction:column;gap:2px}
+            .doc-toc a{display:block;color:#334155;text-decoration:none;border-radius:8px;padding:8px 10px;font-size:13px;line-height:1.35;border-left:3px solid transparent}
+            .doc-toc a.is-on{background:#f0fdf4;color:#0f6b50;font-weight:750;border-left-color:#0f6b50}
+            .doc-toc a.annex{margin-top:8px;border-top:1px solid #e2e8f0;padding-top:10px;color:#0f6b50;font-weight:700}
+            .doc-main{padding:26px 32px 36px;color:#334155;font-size:15px;line-height:1.7}
+            .doc-head{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;padding-bottom:16px;border-bottom:1px solid #e2e8f0}
+            .doc-badge{display:inline-flex;align-items:center;gap:6px;background:#fef3c7;color:#92400e;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:750;margin-bottom:8px}
+            .doc-main h1{margin:0;text-align:left;font-size:1.45rem;color:#0f172a;line-height:1.25}
+            .doc-tools{display:flex;gap:8px;flex:none}
+            .doc-tools a,.doc-tools button{border:1px solid #0f6b50;background:#fff;color:#0f6b50;border-radius:10px;padding:8px 12px;font-weight:750;text-decoration:none;cursor:pointer;font:inherit}
+            .doc-tools button{border-color:#cbd5e1;color:#334155}
+            .doc-callout{margin:16px 0 8px;background:#f0fdf4;border-left:4px solid #0f6b50;border-radius:0 12px 12px 0;padding:12px 14px}
+            .doc-callout p{margin:0 0 8px;color:#334155}
+            .doc-callout p:last-child{margin:0}
+            .doc-callout strong{color:#064e3b}
+            .doc-sec{padding-top:8px}
+            .doc-sec h2{color:#0f6b50;font-size:1.12rem;margin:18px 0 8px}
+            .doc-block{padding:12px 0;border-bottom:1px solid #e2e8f0}
+            .doc-block h3{margin:0 0 4px;color:#0f172a;font-size:.95rem}
+            .doc-block p{margin:0;color:#334155}
+            .doc-table{width:100%;border-collapse:collapse;margin:8px 0 16px;font-size:13px}
+            .doc-table th{background:#0f6b50;color:#fff;text-align:left;padding:8px;border:1px solid #d7ebe3}
+            .doc-table td{padding:8px;border:1px solid #e2e8f0;vertical-align:top;color:#0f172a}
+            .doc-table tr:nth-child(even) td{background:#f8fafc}
             .kicker{margin:0 0 14px;padding-bottom:12px;border-bottom:1px solid #e2e8f0;color:#334155;font-size:.8rem;letter-spacing:.04em;font-weight:750}
             .jumps{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px}
             .jumps a{text-decoration:none;color:#0b6643;background:#f4fbf7;border:1px solid #d5ebe1;border-radius:999px;padding:4px 10px;font-size:.8rem;font-weight:700}
@@ -265,18 +295,27 @@ public static partial class SiteDesk
             .bar{flex-wrap:wrap}
             .services{grid-template-columns:1fr}
             .read{padding:18px 16px 22px}
+            .doc-shell{grid-template-columns:1fr}
+            .doc-toc{border-right:0;border-bottom:1px solid #e2e8f0}
+            .doc-toc nav{position:static}
+            .doc-main{padding:18px 16px 24px}
+            .doc-head{flex-direction:column}
             .pick{min-height:132px}
             h1{font-size:1.25rem}
+            }
+            @media print{
+            html,body{height:auto!important;overflow:visible!important;background:#fff!important;background-image:none!important}
+            .bar,footer,.doc-tools,.menu-btn{display:none!important}
+            .doc-shell{display:block!important;width:auto!important;margin:0!important;box-shadow:none!important;border:0!important;overflow:visible!important}
+            .doc-toc{display:none!important}
+            .doc-main{padding:0!important}
+            .doc-table th,.doc-callout,.doc-badge{-webkit-print-color-adjust:exact;print-color-adjust:exact}
             }
             </style>
             <header class=bar><a class=logo href='/' aria-label='City Ride'><b>City Ride</b><small>C-Ride</small></a><nav id=sitenav>{{menu}}</nav>
             <button class=menu-btn type=button aria-label='Open menu' onclick="document.getElementById('sitenav').classList.toggle('open')">Menu</button>
             <button class=lang type=button onclick="document.documentElement.lang=document.documentElement.lang=='ur'?'en':'ur';document.documentElement.dir=document.documentElement.lang=='ur'?'rtl':'ltr'">اردو</button></header>
-            <section class=hero><h1>{{System.Net.WebUtility.HtmlEncode(page.Home ? "City Ride (C-Ride) — Rides & deliveries across Quetta" : page.Title)}}</h1>
-            <p>{{intro}}</p>
-            {{pills}}
-            <div class=actions><a class=get href='/downloads/QuettaRide-Customer.apk'>Download app</a>{{call}}{{pdf}}</div></section>
-            {{homeBand}}
+            {{stage}}
             <footer><span>{{System.Net.WebUtility.HtmlEncode(book.Office)}}{{(phone.Length==0?"":" · "+System.Net.WebUtility.HtmlEncode(phone))}}</span>
             <span class=apps><a href='/downloads/QuettaRide-Customer.apk'>Customer app</a><a href='/downloads/QuettaRide-Rider.apk'>Rider app</a>{{footerLinks}}</span></footer>
             """;
@@ -378,36 +417,121 @@ public static partial class SiteDesk
 
     sealed record PageView(string Subtitle, string Pills, string Html);
 
-    static PageView Present(string title, string? body)
+    static PageView Present(string title, string? body, string slug)
     {
-        var blocks = new List<string>();
-        foreach (var block in TextBlocks(body)) blocks.AddRange(LetterPdf.ClauseLines(block));
-        var joined = Regex.Replace(string.Join("\n", blocks), @":\s*\n", ": ");
-        var effective = Grab(joined, "Effective Date");
-        var jurisdiction = Grab(joined, "Jurisdiction");
-        var services = Grab(joined, "Applicable Services");
-        if (jurisdiction.Contains("Pakistan", StringComparison.OrdinalIgnoreCase)) jurisdiction = "Islamic Republic of Pakistan (Quetta)";
-        if (services.Length > 0) services = ShortServices(services);
-        var banners = new List<string>();
-        foreach (var line in blocks)
-        {
-            if (!LetterPdf.BannerLine(line)) break;
-            banners.Add(line);
-        }
-        var subtitle = banners.Count > 0 ? LetterPdf.NiceTitle(string.Join(" ", banners)) : SoftLead(title);
-        var pills = new StringBuilder();
-        void Pill(string name, string value)
-        {
-            if (string.IsNullOrWhiteSpace(value)) return;
-            pills.Append("<span><b>").Append(H(name)).Append("</b> ").Append(H(value)).Append("</span>");
-        }
-        Pill("Effective:", effective);
-        Pill("Jurisdiction:", jurisdiction);
-        Pill("Services:", services);
         var raw = body ?? "";
         bool rich = raw.Contains("<h1", StringComparison.OrdinalIgnoreCase) || raw.Contains("<h2", StringComparison.OrdinalIgnoreCase) || raw.Contains("<h3", StringComparison.OrdinalIgnoreCase) || raw.Contains("<table", StringComparison.OrdinalIgnoreCase);
-        var html = rich ? "<article class='read doc'>" + ShowBody(raw) + "</article>" : "<article class=read>" + Dressed(blocks) + "</article>";
-        return new PageView(H(subtitle), pills.ToString(), html);
+        if (rich)
+            return new PageView("", "", DocumentShell(DisplayTitle(title), slug, "Updated Dec 2026 · Quetta City Operations", "", "<article class='doc-sec'>" + ShowBody(raw) + "</article>", []));
+        var blocks = new List<string>();
+        foreach (var block in TextBlocks(raw)) blocks.AddRange(LetterPdf.ClauseLines(block));
+        blocks = LetterPdf.Polish(blocks);
+        string badge = "Updated Dec 2026 · Quetta City Operations";
+        var effective = blocks.Select(line => Grab(line, "Effective Date")).FirstOrDefault(v => v.Length > 0) ?? "";
+        if (effective.Length > 0) badge = "Updated " + ShortWhen(effective) + " · Quetta City Operations";
+        var scope = blocks.Where(LetterPdf.ScopeLine).ToList();
+        blocks = blocks.Where(line => !LetterPdf.ScopeLine(line) && !LetterPdf.BannerLine(line) && !LetterPdf.MetaLine(line)).ToList();
+        var callout = new StringBuilder();
+        if (scope.Count > 0)
+        {
+            callout.Append("<div class=doc-callout>");
+            foreach (var line in scope) callout.Append(LabelPara(line));
+            callout.Append("</div>");
+        }
+        var toc = new List<(string Id, string Text, bool Annex)>();
+        var main = new StringBuilder();
+        var paras = new List<string>();
+        string? head = null;
+        string headId = "";
+        void Flush()
+        {
+            if (head == null && paras.Count == 0) return;
+            main.Append("<section class=doc-sec>");
+            if (head != null) main.Append("<h2 id='").Append(headId).Append("'>").Append(H(LetterPdf.NiceTitle(head))).Append("</h2>");
+            var rows = new List<string>();
+            bool table = false;
+            foreach (var para in paras)
+            {
+                if (para == "[table]") { table = true; rows.Clear(); continue; }
+                if (para == "[end]")
+                {
+                    main.Append("<table class=doc-table>");
+                    for (int r = 0; r < rows.Count; r++)
+                    {
+                        var cells = rows[r].Split(" | ");
+                        main.Append(r == 0 ? "<thead><tr>" : "<tr>");
+                        foreach (var cell in cells) main.Append(r == 0 ? "<th>" : "<td>").Append(H(cell)).Append(r == 0 ? "</th>" : "</td>");
+                        main.Append(r == 0 ? "</tr></thead><tbody>" : "</tr>");
+                    }
+                    main.Append("</tbody></table>");
+                    table = false;
+                    continue;
+                }
+                if (table) { rows.Add(para); continue; }
+                main.Append("<div class=doc-block>").Append(LabelPara(para)).Append("</div>");
+            }
+            main.Append("</section>");
+        }
+        foreach (var line in blocks)
+        {
+            if (line is "[table]" or "[end]" || line.Contains(" | ")) { paras.Add(line); continue; }
+            if (LetterPdf.BigHeading(line))
+            {
+                Flush();
+                paras.Clear();
+                head = line;
+                headId = "s" + toc.Count;
+                bool annex = line.StartsWith("Annex", StringComparison.OrdinalIgnoreCase) || line.StartsWith("Coordinator", StringComparison.OrdinalIgnoreCase) || line.StartsWith("A.", StringComparison.Ordinal);
+                toc.Add((headId, LetterPdf.NiceTitle(line), annex));
+                continue;
+            }
+            paras.Add(line);
+        }
+        Flush();
+        if (main.Length == 0) main.Append("<p>This page has not been written yet.</p>");
+        return new PageView("", "", DocumentShell(DisplayTitle(title), slug, badge, callout.ToString(), main.ToString(), toc));
+    }
+
+    static string DisplayTitle(string title) =>
+        title.Contains("term", StringComparison.OrdinalIgnoreCase) ? "City Ride (C-Ride) — Service Terms & Operational Policy" : title;
+
+    static string ShortWhen(string value)
+    {
+        var match = Regex.Match(value, @"(January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{4}", RegexOptions.IgnoreCase);
+        return match.Success ? match.Value : (value.Length > 28 ? value[..28].Trim() : value);
+    }
+
+    static string DocumentShell(string title, string slug, string badge, string callout, string main, List<(string Id, string Text, bool Annex)> toc)
+    {
+        var nav = new StringBuilder();
+        if (toc.Count > 0)
+        {
+            nav.Append("<aside class=doc-toc><strong>DOCUMENT SECTIONS</strong><nav>");
+            for (int i = 0; i < toc.Count; i++)
+            {
+                var item = toc[i];
+                nav.Append("<a class='").Append(i == 0 ? "is-on" : item.Annex ? "annex" : "").Append("' href='#").Append(item.Id).Append("'>").Append(H(item.Text)).Append("</a>");
+            }
+            nav.Append("</nav></aside>");
+        }
+        var pdf = string.IsNullOrEmpty(slug) ? "" : $"<a href='/p/{Uri.EscapeDataString(slug)}/pdf'>Download PDF</a>";
+        return "<section class=doc-shell>" + nav + "<div class=doc-main><header class=doc-head><div><span class=doc-badge>⏱ " + H(badge) + "</span><h1>" + H(title) + "</h1></div><div class=doc-tools>" + pdf + "<button type=button onclick='window.print()'>Print</button></div></header>" + callout + main + "</div></section><script>document.querySelectorAll('.doc-toc a').forEach(function(a){a.addEventListener('click',function(){document.querySelectorAll('.doc-toc a').forEach(function(x){x.classList.remove('is-on')});a.classList.add('is-on')})})</script>";
+    }
+
+    static string LabelPara(string line)
+    {
+        var numbered = Regex.Match(line, @"^(\d+\.\d+)\s+(.+)$");
+        var prefix = "";
+        if (numbered.Success) { prefix = numbered.Groups[1].Value + " "; line = numbered.Groups[2].Value; }
+        int colon = line.IndexOf(':');
+        if (colon is > 1 and < 96)
+        {
+            var label = (prefix + line[..colon]).Trim();
+            var rest = line[(colon + 1)..].Trim();
+            if (rest.Length > 0) return "<h3>" + H(label) + "</h3><p>" + H(rest) + "</p>";
+        }
+        if (prefix.Length > 0) return "<h3>" + H((prefix + line).Trim()) + "</h3>";
+        return "<p>" + H(line) + "</p>";
     }
 
     static string SoftLead(string title)
