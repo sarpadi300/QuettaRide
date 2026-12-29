@@ -78,7 +78,7 @@ internal static class MapPage
                 if(!Number.isFinite(lat)||Math.abs(lat)>90||!Number.isFinite(lng)||Math.abs(lng)>180||!Number.isInteger(count)||count<1)continue;
                 const position={lat,lng};
                 new google.maps.Marker({map,position,clickable:false,label:{text:String(count),color:'#ffffff'},
-                  icon:{path:google.maps.SymbolPath.CIRCLE,scale:13,fillColor:'#184880',fillOpacity:1,strokeColor:'#ffffff',strokeWeight:2} });
+                  icon:{path:google.maps.SymbolPath.CIRCLE,scale:13,fillColor:'#0F6B50',fillOpacity:1,strokeColor:'#ffffff',strokeWeight:2} });
                 hasZone=true;include(position);
               }
               if(rider)include(rider);

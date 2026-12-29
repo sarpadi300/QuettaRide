@@ -25,25 +25,24 @@
         <Grid x:Name="TopBar" Padding="17,10" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="11">
             <Grid.Background>
                 <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                    <GradientStop Color="#0C2042" Offset="0"/>
-                    <GradientStop Color="#295B96" Offset="1"/>
+                    <GradientStop Color="#083528" Offset="0"/>
+                    <GradientStop Color="#0F6B50" Offset="1"/>
                 </LinearGradientBrush>
             </Grid.Background>
             <Grid WidthRequest="39" HeightRequest="39" VerticalOptions="Center" FlowDirection="LeftToRight"
                   AutomationProperties.IsInAccessibleTree="False">
-                <Border BackgroundColor="#173056" StrokeThickness="0" StrokeShape="RoundRectangle 12"/>
-                <Path Data="M 5,27 L 16,12 L 22,20 L 27,13 L 35,26" Stroke="#ecf0f7" StrokeThickness="2.7"
+                <Border BackgroundColor="#0A3328" StrokeThickness="0" StrokeShape="RoundRectangle 12"/>
+                <Path Data="M 8,26 L 8,16 L 14,16 L 14,26 M 16,26 L 16,9 L 23,9 L 23,26 M 25,26 L 25,14 L 31,14 L 31,26" Stroke="#E4C57A" StrokeThickness="1.7"
                       StrokeLineJoin="Round" StrokeLineCap="Round"/>
-                <Path Data="M 13,32 C 16,27 27,29 23,23" Stroke="#F3C463" StrokeThickness="2.2" StrokeLineCap="Round"/>
-                <Ellipse Fill="#F3C463" WidthRequest="5" HeightRequest="5" HorizontalOptions="Start" VerticalOptions="Start" Margin="26,6,0,0"/>
+                <Path Data="M 6,30 Q 19,26 33,31" Stroke="#F3C463" StrokeThickness="1.8" StrokeLineCap="Round"/>
             </Grid>
-            <Button x:Name="MenuButton" Text="☰" TextColor="White" FontSize="24" Padding="0" WidthRequest="48" MinimumHeightRequest="48" CornerRadius="12" BackgroundColor="#173056" Clicked="OpenMenu" IsVisible="False"/>
+            <Button x:Name="MenuButton" Text="☰" TextColor="White" FontSize="24" Padding="0" WidthRequest="48" MinimumHeightRequest="48" CornerRadius="12" BackgroundColor="#0A3328" Clicked="OpenMenu" IsVisible="False"/>
             <VerticalStackLayout Grid.Column="1" Spacing="0" VerticalOptions="Center">
-                <Label x:Name="Brand" FontSize="20" FontAttributes="Bold" TextColor="White"/>
+                <Label x:Name="Brand" FontSize="16" FontAttributes="Bold" TextColor="White"/>
                 <Label x:Name="BrandRole" FontSize="12" TextColor="#ccd4e1"/>
             </VerticalStackLayout>
             <Button x:Name="Language" Grid.Column="2" MinimumHeightRequest="48" Padding="13,4" CornerRadius="14"
-                    BackgroundColor="#173056" BorderColor="#566985" BorderWidth="1" TextColor="White"
+                    BackgroundColor="#0A3328" BorderColor="#C9A15B" BorderWidth="1" TextColor="White"
                     FontSize="14" TextTransform="None" Clicked="SwitchLanguage"/>
         </Grid>
         <ScrollView x:Name="PageScroll" Grid.Row="1" Orientation="Vertical" VerticalScrollBarVisibility="Default">
@@ -67,7 +66,7 @@
                 <Button x:Name="AccountTab" ImageSource="tab_account" Grid.Column="2" Style="{StaticResource TabButton}" Clicked="OpenAccount"/>
             </Grid>
         </Border>
-        <Button x:Name="RideAlert" Grid.Row="1" VerticalOptions="Start" Margin="12,6" CornerRadius="14" BackgroundColor="#173056" TextColor="White" MinimumHeightRequest="48" TextTransform="None" LineBreakMode="WordWrap" Clicked="OpenAlert" IsVisible="False"/>
+        <Button x:Name="RideAlert" Grid.Row="1" VerticalOptions="Start" Margin="12,6" CornerRadius="14" BackgroundColor="#0F6B50" TextColor="White" MinimumHeightRequest="48" TextTransform="None" LineBreakMode="WordWrap" Clicked="OpenAlert" IsVisible="False"/>
         <Grid x:Name="OfferDeck" Grid.Row="1" VerticalOptions="Start" Margin="10,8,10,0" InputTransparent="True" CascadeInputTransparent="False" IsVisible="False"/>
         <Grid x:Name="Drawer" Grid.RowSpan="4" IsVisible="False" BackgroundColor="#990A162B">
             <BoxView BackgroundColor="Transparent"><BoxView.GestureRecognizers><TapGestureRecognizer Tapped="CloseMenu"/></BoxView.GestureRecognizers></BoxView>

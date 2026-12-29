@@ -165,7 +165,7 @@ public partial class Home : ContentPage
     {
         FlowDirection = ur ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
         SemanticProperties.SetDescription(MenuButton,L("Open menu","مینو کھولیں"));
-        Brand.Text = L("City Ride", "سٹی رائیڈ");
+        Brand.Text = L("City Ride (C-Ride)", "سٹی رائیڈ");
         BrandRole.Text = Partner ? L("Rider partner", "رائیڈر پارٹنر") : L("Rides & deliveries", "سواریاں اور ترسیل");
         Language.Text = ur ? "English" : "اردو";
         SemanticProperties.SetDescription(Language, ur ? "Switch to English" : "اردو منتخب کریں");

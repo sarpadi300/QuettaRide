@@ -131,7 +131,7 @@
       const blob = new Blob(["\uFEFF" + lines.map(line => line.join(",")).join("\n")], { type: "text/csv;charset=utf-8" });
       const link = document.createElement("a");
       link.href = URL.createObjectURL(blob);
-      link.download = "quetta-ride-view.csv";
+      link.download = "city-ride-view.csv";
       link.click();
       URL.revokeObjectURL(link.href);
     });

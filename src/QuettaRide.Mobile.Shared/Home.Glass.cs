@@ -20,7 +20,7 @@ public partial class Home
         Tabs.IsVisible = !on && MenuButton.IsVisible && screen is not ("login" or "code");
         if (on) BackgroundColor = C("#F3F4F6");
         else ClearValue(BackgroundColorProperty);
-        TintBar(on ? "#22C55E" : "#0C2042");
+        TintBar(on ? "#0E2A22" : "#0F6B50");
     }
 
     void TintBar(string hex)
@@ -538,87 +538,155 @@ public partial class Home
         Glass(true);
         TintBar("#0F172A");
         var root = new Grid();
-        root.Add(new Image { Source = "quetta_day.jpg", Aspect = Aspect.AspectFill });
+        root.Add(new Image { Source = "city_day.jpg", Aspect = Aspect.AspectFill });
+        var card = new VerticalStackLayout { Spacing = 8, Padding = new Thickness(16, 14) };
         var header = new Grid
         {
-            ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) },
-            Padding = new Thickness(8, 8, 8, 0)
+            ColumnDefinitions = { new ColumnDefinition(GridLength.Auto), new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) },
+            ColumnSpacing = 8
         };
-        var brand = new HorizontalStackLayout { Spacing = 8, VerticalOptions = LayoutOptions.Center };
-        brand.Add(new Label { Text = "△", FontSize = 22, TextColor = C("#C4922E"), VerticalOptions = LayoutOptions.Center });
-        var words = new VerticalStackLayout { Spacing = 0 };
-        var title = new FormattedString();
-        title.Spans.Add(new Span { Text = "City ", FontSize = 20, FontAttributes = FontAttributes.Bold, TextColor = C("#C4922E") });
-        title.Spans.Add(new Span { Text = "Ride", FontSize = 20, FontAttributes = FontAttributes.Bold, TextColor = C("#111827") });
-        words.Add(new Label { FormattedText = title });
-        words.Add(new Label { Text = Partner ? L("C-Ride · Rider", "سی-رائیڈ · رائیڈر") : L("C-Ride", "سی-رائیڈ"), FontSize = 12, TextColor = C("#6B5A3E") });
-        brand.Add(words);
-        header.Add(brand);
-        header.Add(ScenicLanguageChip(), 1, 0);
-        var card = new VerticalStackLayout { Spacing = 6, Padding = new Thickness(18, 22), HorizontalOptions = LayoutOptions.Fill };
-        card.Add(MountainMark());
-        card.Add(new Label { Text = "City Ride", FontSize = 28, FontAttributes = FontAttributes.Bold, TextColor = C("#0F172A"), HorizontalTextAlignment = TextAlignment.Center });
-        card.Add(new Label { Text = "C-Ride", FontSize = 15, TextColor = C("#64748B"), HorizontalTextAlignment = TextAlignment.Center });
+        header.Add(CityGlyph());
+        var words = new VerticalStackLayout { Spacing = 0, VerticalOptions = LayoutOptions.Center };
+        words.Add(new Label { Text = "City Ride (C-Ride)", FontSize = 16, FontAttributes = FontAttributes.Bold, TextColor = C("#1E293B") });
+        words.Add(new Label { Text = L("Rides & deliveries", "سواریاں اور ترسیل"), FontSize = 11, TextColor = C("#64748B") });
+        header.Add(words, 1, 0);
+        var lang = new Button
+        {
+            Text = ur ? "EN" : "اردو", TextColor = Colors.White, BackgroundColor = C("#D98218"),
+            FontAttributes = FontAttributes.Bold, FontSize = 13, CornerRadius = 16, HeightRequest = 32,
+            Padding = new Thickness(14, 0), VerticalOptions = LayoutOptions.Center
+        };
+        lang.Clicked += (_, _) => SwitchLanguage(null, EventArgs.Empty);
+        header.Add(lang, 2, 0);
+        card.Add(header);
+        card.Add(CityMark());
+        card.Add(new Label { Text = "City Ride (C-Ride)", FontSize = 26, FontAttributes = FontAttributes.Bold, TextColor = C("#1E293B"), HorizontalTextAlignment = TextAlignment.Center });
+        card.Add(new Label { Text = L("Connecting Your City", "آپ کے شہر کو جوڑ رہے ہیں"), FontSize = 14, TextColor = C("#64748B"), HorizontalTextAlignment = TextAlignment.Center });
         var spin = new GraphicsView
         {
-            Drawable = new GreenRing(), WidthRequest = 52, HeightRequest = 52,
-            HorizontalOptions = LayoutOptions.Center, InputTransparent = true, Margin = new Thickness(0, 8, 0, 4)
+            Drawable = new GreenRing(), WidthRequest = 44, HeightRequest = 44,
+            HorizontalOptions = LayoutOptions.Center, InputTransparent = true, Margin = new Thickness(0, 6, 0, 0)
         };
         card.Add(spin);
-        card.Add(new Label { Text = caption.Length > 0 ? caption : L("Opening City Ride...", "سٹی رائیڈ کھل رہا ہے..."), FontSize = 16, FontAttributes = FontAttributes.Bold, TextColor = C("#0F172A"), HorizontalTextAlignment = TextAlignment.Center });
-        var track = new Grid { HeightRequest = 6, Margin = new Thickness(28, 8, 28, 0) };
+        card.Add(new Label { Text = caption.Length > 0 ? caption : L("Opening City Ride...", "سٹی رائیڈ کھل رہا ہے..."), FontSize = 15, FontAttributes = FontAttributes.Bold, TextColor = C("#334155"), HorizontalTextAlignment = TextAlignment.Center });
+        var track = new Grid { HeightRequest = 6, WidthRequest = 240, HorizontalOptions = LayoutOptions.Center };
         track.Add(new BoxView { Color = C("#D1FAE5"), CornerRadius = 3 });
-        var fill = new BoxView { Color = C("#16A34A"), WidthRequest = 72, HorizontalOptions = LayoutOptions.Start, CornerRadius = 3 };
+        var fill = new BoxView { Color = C("#0F6B50"), WidthRequest = 86, HorizontalOptions = LayoutOptions.Start, CornerRadius = 3 };
         track.Add(fill);
         card.Add(track);
-        card.Add(new Label { Text = L("Connecting to server · Finding nearest riders", "سرور سے جڑ رہے ہیں · قریبی رائیڈر"), FontSize = 12, TextColor = C("#64748B"), HorizontalTextAlignment = TextAlignment.Center });
-        var vehicles = new Grid { ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Star) }, Margin = new Thickness(0, 16, 0, 0) };
+        var status = new Label { Text = L("Connecting to server...", "سرور سے رابطہ ہو رہا ہے..."), FontSize = 12, TextColor = C("#64748B"), HorizontalTextAlignment = TextAlignment.Center };
+        card.Add(status);
+        var vehicles = new Grid { ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Star) }, Margin = new Thickness(0, 8, 0, 0) };
         void Icon(string source, string name, int column)
         {
             var item = new VerticalStackLayout { Spacing = 2, HorizontalOptions = LayoutOptions.Center };
-            item.Add(new Image { Source = source, HeightRequest = 34, Aspect = Aspect.AspectFit, Opacity = 0.55 });
-            item.Add(new Label { Text = name, FontSize = 12, TextColor = C("#94A3B8"), HorizontalTextAlignment = TextAlignment.Center });
+            item.Add(new Image { Source = source, HeightRequest = 34, Aspect = Aspect.AspectFit, Opacity = 0.7 });
+            item.Add(new Label { Text = name, FontSize = 12, TextColor = C("#64748B"), HorizontalTextAlignment = TextAlignment.Center });
             vehicles.Add(item, column, 0);
         }
         Icon("vehicle_bike", "Bike", 0);
         Icon("vehicle_rickshaw", "Rickshaw", 1);
         Icon("vehicle_car", "Car", 2);
         card.Add(vehicles);
-        card.Add(new Label { Text = "Version 1.2.0 · Powered by Sarpadi", FontSize = 11, TextColor = C("#94A3B8"), HorizontalTextAlignment = TextAlignment.Center, Margin = new Thickness(0, 14, 0, 0) });
+        card.Add(new BoxView { HeightRequest = 1, Color = C("#E2E8F0"), Margin = new Thickness(0, 6, 0, 0) });
+        card.Add(new Label { Text = "Version 1.2.0  ·  Powered by Sarpadi", FontSize = 11, TextColor = C("#64748B"), HorizontalTextAlignment = TextAlignment.Center });
         var wait = new HorizontalStackLayout { Spacing = 6, HorizontalOptions = LayoutOptions.Center };
-        wait.Add(new Ellipse { WidthRequest = 8, HeightRequest = 8, Fill = new SolidColorBrush(C("#16A34A")), VerticalOptions = LayoutOptions.Center });
-        wait.Add(new Label { Text = L("Loading... please wait", "لوڈ ہو رہا ہے... انتظار کریں"), FontSize = 12, TextColor = C("#16A34A"), VerticalOptions = LayoutOptions.Center });
+        var dot = new Ellipse { WidthRequest = 8, HeightRequest = 8, Fill = new SolidColorBrush(C("#0F6B50")), VerticalOptions = LayoutOptions.Center };
+        wait.Add(dot);
+        wait.Add(new Label { Text = L("Loading... please wait", "لوڈ ہو رہا ہے... انتظار کریں"), FontSize = 12, FontAttributes = FontAttributes.Bold, TextColor = C("#475569"), VerticalOptions = LayoutOptions.Center });
         card.Add(wait);
         var sheet = new Border
         {
-            Content = card, BackgroundColor = Color.FromRgba(255, 255, 255, 0.94), StrokeThickness = 0,
-            Padding = 0, Margin = new Thickness(16, 12, 16, 18), VerticalOptions = LayoutOptions.Fill,
+            Content = card, BackgroundColor = Color.FromRgba(255, 255, 255, 0.96), Stroke = C("#E2E8F0"), StrokeThickness = 1,
+            Padding = 4, Margin = new Thickness(16, 18, 16, 22), VerticalOptions = LayoutOptions.Fill,
             StrokeShape = new RoundRectangle { CornerRadius = 28 }
         };
-        var column = new Grid { RowDefinitions = { new RowDefinition(GridLength.Auto), new RowDefinition(GridLength.Star) }, Padding = new Thickness(0, 4, 0, 8) };
-        column.Add(header);
-        column.Add(sheet, 0, 1);
-        root.Add(column);
+        root.Add(sheet);
         Stage.Add(root);
-        fill.Loaded += (_, _) => new Animation(p => fill.TranslationX = 120 * p).Commit(fill, "LoadBar", length: 1100, easing: Easing.SinInOut, repeat: () => fill.Window != null);
+        string[] steps = ur
+            ? ["سرور سے رابطہ ہو رہا ہے...", "قریبی رائیڈر دیکھے جا رہے ہیں...", "شہر کا نقشہ لوڈ ہو رہا ہے..."]
+            : ["Connecting to server...", "Finding nearest riders...", "Loading city map..."];
+        status.Loaded += async (_, _) =>
+        {
+            var step = 0;
+            while (status.Window != null)
+            {
+                await Task.Delay(900);
+                if (status.Window == null) break;
+                step = (step + 1) % steps.Length;
+                status.Text = steps[step];
+                fill.WidthRequest = 70 + step * 55;
+            }
+        };
+        fill.Loaded += (_, _) => new Animation(p => fill.TranslationX = 90 * p).Commit(fill, "LoadBar", length: 1100, easing: Easing.SinInOut, repeat: () => fill.Window != null);
         fill.Unloaded += (_, _) => fill.AbortAnimation("LoadBar");
-        spin.Loaded += (_, _) => new Animation(p => spin.Rotation = 360 * p).Commit(spin, "Spin", length: 900, easing: Easing.Linear, repeat: () => spin.Window != null);
+        spin.Loaded += (_, _) => new Animation(p => spin.Rotation = 360 * p).Commit(spin, "Spin", length: 1100, easing: Easing.Linear, repeat: () => spin.Window != null);
         spin.Unloaded += (_, _) => spin.AbortAnimation("Spin");
+        dot.Loaded += (_, _) => new Animation(p => dot.Opacity = 0.35 + 0.65 * Math.Abs(Math.Sin(p * Math.PI))).Commit(dot, "Pulse", length: 1200, easing: Easing.Linear, repeat: () => dot.Window != null);
+        dot.Unloaded += (_, _) => dot.AbortAnimation("Pulse");
     }
 
-    static View MountainMark()
+    static View CityGlyph()
     {
-        var canvas = new Grid { WidthRequest = 120, HeightRequest = 120, HorizontalOptions = LayoutOptions.Center };
-        canvas.Add(new Ellipse { WidthRequest = 108, HeightRequest = 108, Stroke = C("#C4A574"), StrokeThickness = 3, Fill = Colors.Transparent, HorizontalOptions = LayoutOptions.Center, VerticalOptions = LayoutOptions.Center });
-        canvas.Add(new Ellipse { WidthRequest = 94, HeightRequest = 94, Stroke = C("#16A34A"), StrokeThickness = 2, Fill = Colors.Transparent, HorizontalOptions = LayoutOptions.Center, VerticalOptions = LayoutOptions.Center });
-        canvas.Add(new Polygon
+        var art = new AbsoluteLayout { WidthRequest = 36, HeightRequest = 36 };
+        void Tower(double x, double y, double w, double h)
         {
-            Points = new PointCollection { new(26, 74), new(46, 40), new(58, 56), new(76, 32), new(94, 74) },
-            Stroke = C("#0F766E"), StrokeThickness = 2, Fill = Colors.Transparent,
-            HorizontalOptions = LayoutOptions.Center, VerticalOptions = LayoutOptions.Center, WidthRequest = 108, HeightRequest = 88, Margin = new Thickness(0, 0, 0, 8)
-        });
-        canvas.Add(new Image { Source = "vehicle_bike", HeightRequest = 26, WidthRequest = 40, HorizontalOptions = LayoutOptions.Center, VerticalOptions = LayoutOptions.Center, Margin = new Thickness(0, 22, 0, 0) });
+            var box = new Border { Stroke = C("#C5A059"), StrokeThickness = 1.6, BackgroundColor = Colors.Transparent };
+            AbsoluteLayout.SetLayoutBounds(box, new Rect(x, y, w, h));
+            art.Add(box);
+        }
+        Tower(4, 14, 7, 16);
+        Tower(13, 6, 9, 24);
+        Tower(24, 12, 7, 18);
+        var road = new Path
+        {
+            Data = Road(2, 32, 18, 28, 34, 33),
+            Stroke = C("#0F6B50"), StrokeThickness = 1.8, StrokeLineCap = PenLineCap.Round, Aspect = Stretch.Fill
+        };
+        AbsoluteLayout.SetLayoutBounds(road, new Rect(0, 0, 36, 36));
+        art.Add(road);
+        return art;
+    }
+
+    static View CityMark()
+    {
+        var canvas = new Grid { WidthRequest = 156, HeightRequest = 156, HorizontalOptions = LayoutOptions.Center, Margin = new Thickness(0, 8, 0, 0) };
+        canvas.Add(new Ellipse { WidthRequest = 156, HeightRequest = 156, Stroke = C("#C5A059"), StrokeThickness = 2.2, HorizontalOptions = LayoutOptions.Center, VerticalOptions = LayoutOptions.Center });
+        canvas.Add(new Ellipse { WidthRequest = 140, HeightRequest = 140, Stroke = C("#0F6B50"), StrokeThickness = 2.2, HorizontalOptions = LayoutOptions.Center, VerticalOptions = LayoutOptions.Center });
+        var art = new AbsoluteLayout { WidthRequest = 112, HeightRequest = 96, HorizontalOptions = LayoutOptions.Center, VerticalOptions = LayoutOptions.Center };
+        void Tower(double x, double y, double w, double h)
+        {
+            var box = new Border { Stroke = C("#C5A059"), StrokeThickness = 1.8, BackgroundColor = Colors.Transparent };
+            AbsoluteLayout.SetLayoutBounds(box, new Rect(x, y, w, h));
+            art.Add(box);
+        }
+        Tower(10, 28, 16, 40);
+        Tower(30, 8, 22, 60);
+        Tower(56, 22, 16, 46);
+        var road = new Path
+        {
+            Data = Road(6, 78, 48, 86, 104, 58),
+            Stroke = C("#0F6B50"), StrokeThickness = 2.2, StrokeLineCap = PenLineCap.Round, Aspect = Stretch.Fill
+        };
+        AbsoluteLayout.SetLayoutBounds(road, new Rect(0, 0, 112, 96));
+        art.Add(road);
+        var pin = new Ellipse { WidthRequest = 8, HeightRequest = 8, Fill = new SolidColorBrush(C("#C5A059")) };
+        AbsoluteLayout.SetLayoutBounds(pin, new Rect(96, 48, 8, 8));
+        art.Add(pin);
+        var bike = new Image { Source = "vehicle_bike", Aspect = Aspect.AspectFit };
+        AbsoluteLayout.SetLayoutBounds(bike, new Rect(28, 58, 42, 26));
+        art.Add(bike);
+        canvas.Add(art);
         return canvas;
+    }
+
+    static Geometry Road(double x1, double y1, double cx, double cy, double x2, double y2)
+    {
+        var fig = new PathFigure { StartPoint = new Point(x1, y1) };
+        fig.Segments.Add(new QuadraticBezierSegment { Point1 = new Point(cx, cy), Point2 = new Point(x2, y2) });
+        var geo = new PathGeometry();
+        geo.Figures.Add(fig);
+        return geo;
     }
 
     Grid ScenicRoot()
@@ -632,13 +700,13 @@ public partial class Home
 
     View ScenicBrand()
     {
-        var mark = new Label { Text = "△", FontSize = 26, TextColor = C("#C4922E"), VerticalOptions = LayoutOptions.Center, Margin = new Thickness(0, 0, 8, 0) };
+        var mark = CityGlyph();
         var name = new FormattedString();
-        name.Spans.Add(new Span { Text = "City ", TextColor = C("#C4922E"), FontAttributes = FontAttributes.Bold, FontSize = 22 });
-        name.Spans.Add(new Span { Text = "Ride", TextColor = C("#1F2937"), FontAttributes = FontAttributes.Bold, FontSize = 22 });
+        name.Spans.Add(new Span { Text = "City Ride ", TextColor = C("#C5A059"), FontAttributes = FontAttributes.Bold, FontSize = 20 });
+        name.Spans.Add(new Span { Text = "(C-Ride)", TextColor = C("#1E293B"), FontAttributes = FontAttributes.Bold, FontSize = 20 });
         var words = new VerticalStackLayout { Spacing = 0 };
         words.Add(new Label { FormattedText = name });
-        words.Add(new Label { Text = L("C-Ride", "سی-رائیڈ"), FontSize = 12, TextColor = C("#6B5A3E") });
+        words.Add(new Label { Text = L("Rides & deliveries", "سواریاں اور ترسیل"), FontSize = 12, TextColor = C("#64748B") });
         var brand = new HorizontalStackLayout { Spacing = 0 };
         brand.Add(mark);
         brand.Add(words);
@@ -649,7 +717,7 @@ public partial class Home
     {
         var lang = new Button
         {
-            Text = ur ? "EN" : "اردو", TextColor = C("#3F3420"), BackgroundColor = C("#E0B15A"),
+            Text = ur ? "EN" : "اردو", TextColor = Colors.White, BackgroundColor = C("#D98218"),
             FontAttributes = FontAttributes.Bold, CornerRadius = 22, WidthRequest = 76, HeightRequest = 44, Padding = 0
         };
         lang.Clicked += (_, _) => SwitchLanguage(null, EventArgs.Empty);

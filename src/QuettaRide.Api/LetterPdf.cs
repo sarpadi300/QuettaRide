@@ -18,7 +18,7 @@ public static class LetterPdf
         var flat = Expand(headings, rows);
         bool banner = Art();
         var pages = new List<string>();
-        int per = FullSheet() ? 12 : Art() ? 20 : 26;
+        int per = FullSheet() ? 22 : Art() ? 20 : 26;
         int count = Math.Max(1, (int)Math.Ceiling(flat.Count / (double)per));
         for (int page = 0; page < count; page++)
         {
@@ -65,7 +65,7 @@ public static class LetterPdf
 
     static string Page(string title, string subtitle, IReadOnlyList<string> headings, IReadOnlyList<string[]> rows, string office, string phone, string site, int page, int pages)
     {
-        if (FullSheet()) return SheetPage(title, subtitle, headings, rows, site, page, pages);
+        if (FullSheet()) return SheetPage(title, subtitle, headings, rows, office, phone, site, page, pages);
         var b = new StringBuilder();
         bool banner = Art();
         float titleY = 760;
@@ -92,8 +92,6 @@ public static class LetterPdf
             b.Append("1 1 1 rg\n");
             Text(b, 48, 798, 14, Clean(string.IsNullOrWhiteSpace(office) ? "City Ride" : office));
         }
-        b.Append("0.93 0.95 0.93 rg\n");
-        Text(b, 150, banner ? 300 : 430, 46, "QUETTA RIDE");
         b.Append("0.09 0.16 0.13 rg\n");
         Text(b, 40, titleY, 16, Clean(title));
         Text(b, 40, titleY - 18, 10, Clean(subtitle));
@@ -125,35 +123,76 @@ public static class LetterPdf
         return fullPage && art != null;
     }
 
-    static string SheetPage(string title, string subtitle, IReadOnlyList<string> headings, IReadOnlyList<string[]> rows, string site, int page, int pages)
+    static string SheetPage(string title, string subtitle, IReadOnlyList<string> headings, IReadOnlyList<string[]> rows, string office, string phone, string site, int page, int pages)
     {
         var b = new StringBuilder();
         b.Append("q 595 0 0 842 0 0 cm /Im0 Do Q\n");
-        b.Append("1 1 1 rg 118 688 360 46 re f\n");
-        b.Append("0.10 0.45 0.32 RG 1.2 w 118 688 360 46 re S\n");
-        b.Append("0.07 0.16 0.14 rg\n");
-        Text(b, 132, 712, 13, Clean(title.ToUpperInvariant()));
-        Text(b, 132, 696, 8, Clean(subtitle));
-        float y = 668;
+        DrawHeader(b, office, phone, site);
+        b.Append("0.118 0.161 0.227 rg\n");
+        WriteText(b, 40, 742, 12, Clean(title), true);
+        if (!string.IsNullOrWhiteSpace(subtitle)) Text(b, 40, 726, 8, Clean(subtitle));
+        float y = 706;
         int cols = Math.Max(1, headings.Count);
         float width = 515f / cols;
-        b.Append("0.05 0.40 0.28 rg 36 ").Append((y - 4).ToString("0", CultureInfo.InvariantCulture)).Append(" 523 16 re f\n1 1 1 rg\n");
+        b.Append("0.059 0.420 0.314 rg 36 ").Append((y - 4).ToString("0", CultureInfo.InvariantCulture)).Append(" 523 16 re f\n1 1 1 rg\n");
         for (int i = 0; i < cols; i++) Text(b, 40 + i * width, y, 8, Clean(headings[i]));
         y -= 16;
-        b.Append("0.08 0.16 0.14 rg\n");
+        b.Append("0.118 0.161 0.227 rg\n");
         var stripe = false;
         foreach (var row in rows)
         {
-            if (stripe) b.Append("0.93 0.97 0.94 rg 36 ").Append((y - 3).ToString("0", CultureInfo.InvariantCulture)).Append(" 523 14 re f\n0.08 0.16 0.14 rg\n");
+            if (y < 56) break;
+            if (stripe) b.Append("0.973 0.980 0.984 rg 36 ").Append((y - 3).ToString("0", CultureInfo.InvariantCulture)).Append(" 523 14 re f\n0.118 0.161 0.227 rg\n");
             stripe = !stripe;
             for (int i = 0; i < cols; i++)
                 Text(b, 40 + i * width, y, 8, Clean(i < row.Length ? row[i] : ""));
             y -= 14;
         }
         if (rows.Count == 0) Text(b, 40, y, 10, "No rows in this report.");
-        b.Append("0.04 0.42 0.27 rg 200 16 195 22 re f\n1 1 1 rg\n");
-        Text(b, 248, 22, 8, "Page " + page + " of " + pages);
+        DrawFoot(b, page, pages);
         return b.ToString();
+    }
+
+    static void DrawHeader(StringBuilder b, string office, string phone, string site)
+    {
+        b.Append("0.059 0.420 0.314 RG 1.2 w 16 16 563 810 re S\n");
+        b.Append("0.773 0.627 0.349 RG 1.4 w\n");
+        b.Append("40 786 8 16 re S 50 780 10 26 re S 62 788 8 14 re S\n");
+        b.Append("0.059 0.420 0.314 RG 1.5 w 36 782 m 52 790 74 782 c S\n");
+        b.Append("0.773 0.627 0.349 rg\n");
+        WriteText(b, 86, 802, 15, "City", true);
+        b.Append("0.118 0.161 0.227 rg\n");
+        WriteText(b, 128, 802, 15, "Ride (C-Ride)", true);
+        b.Append("0.322 0.392 0.478 rg\n");
+        Text(b, 86, 786, 8, "Rides & deliveries");
+        var place = string.IsNullOrWhiteSpace(office) ? "City Ride, Quetta Balochistan" : office.Trim();
+        if (place.Length > 42) place = place[..42];
+        var tel = string.IsNullOrWhiteSpace(phone) ? "Tel: 081-00000000 | +92 3100000000" : "Tel: " + phone.Trim();
+        var web = string.IsNullOrWhiteSpace(site) || site.StartsWith("Generated", StringComparison.OrdinalIgnoreCase) ? "https://cityride.com" : site.Trim();
+        void Right(string text, float y, bool bold)
+        {
+            float size = bold ? 4.7f : 4.15f;
+            WriteText(b, Math.Max(250, 560 - text.Length * size), y, 8, Clean(text), bold);
+        }
+        b.Append("0.118 0.161 0.227 rg\n");
+        Right(place, 808, true);
+        Right(tel, 796, false);
+        Right(web, 784, false);
+        b.Append("0.059 0.420 0.314 rg 36 768 330 4 re f\n");
+        b.Append("0.773 0.627 0.349 rg 366 768 190 4 re f\n");
+    }
+
+    static void DrawFoot(StringBuilder b, int page, int pages)
+    {
+        b.Append("0.059 0.420 0.314 rg 16 30 563 20 re f\n1 1 1 rg\n");
+        Text(b, 28, 36, 8, "Generated by City Ride Admin");
+        Text(b, 250, 36, 8, "Page " + page + " of " + pages);
+        b.Append("1 1 1 RG 0.7 w 456 33 3.2 7 re S 460.2 31 4.2 10 re S 465.4 34 3.4 6 re S\n");
+        b.Append("1 1 1 RG 0.9 w 454 32 m 462 35 474 32 c S\n");
+        WriteText(b, 478, 36, 8, "City Ride", true);
+        b.Append("0.392 0.455 0.545 rg\n");
+        Text(b, 22, 18, 6, "CITY RIDE");
+        Text(b, 528, 18, 6, "CITY RIDE");
     }
 
     static bool Art()
@@ -224,13 +263,14 @@ public static class LetterPdf
     public static byte[] Document(string title, string subtitle, IReadOnlyList<string> paragraphs, string phone, string site)
     {
         var lines = paragraphs.SelectMany(ClauseLines).ToList();
-        return Flow(title, subtitle, phone, site, null, lines, null, null, null);
+        var office = string.IsNullOrWhiteSpace(subtitle) ? "City Ride, Quetta Balochistan" : subtitle;
+        return Flow(title, "", phone, string.IsNullOrWhiteSpace(site) ? "https://cityride.com" : site, null, lines, null, null, null, office);
     }
 
     public static byte[] Agreement(string title, string who, IReadOnlyList<(string Label, string Value)> facts, IReadOnlyList<string> clauses, string signed, string agreed, string date, string office, string phone)
     {
         var lines = clauses.SelectMany(ClauseLines).ToList();
-        return Flow(title, who, string.IsNullOrWhiteSpace(phone) ? "" : phone, "www.quettaride.com", facts, lines, signed, agreed, date);
+        return Flow(title, who, string.IsNullOrWhiteSpace(phone) ? "" : phone, "https://cityride.com", facts, lines, signed, agreed, date, office);
     }
 
     internal static List<string> ClauseLines(string? value)
@@ -292,10 +332,10 @@ public static class LetterPdf
         foreach (var word in new[] { "Of", "And", "The", "For", "A", "To", "In", "On" })
             t = Regex.Replace(t, $@"\b{word}\b", word.ToLowerInvariant());
         if (t.Length > 0 && char.IsLetter(t[0])) t = char.ToUpperInvariant(t[0]) + t[1..];
-        return t.Replace("Q-ride", "Q-Ride", StringComparison.Ordinal);
+        return t.Replace("Q-Ride", "C-Ride", StringComparison.Ordinal);
     }
 
-    static byte[] Flow(string title, string subtitle, string phone, string site, IReadOnlyList<(string Label, string Value)>? facts, List<string> clauses, string? signed, string? agreed, string? date)
+    static byte[] Flow(string title, string subtitle, string phone, string site, IReadOnlyList<(string Label, string Value)>? facts, List<string> clauses, string? signed, string? agreed, string? date, string office = "")
     {
         var intro = new List<string>();
         var body = new List<string>();
@@ -310,8 +350,8 @@ public static class LetterPdf
         var introText = IntroText(intro);
         var pages = new List<string>();
         var page = new StringBuilder();
-        Open(page, title, subtitle, phone, site);
-        float top = FullSheet() ? 674f : 770f;
+        Open(page, title, subtitle, phone, site, office);
+        float top = FullSheet() ? 710f : 770f;
         float frameTop = 0;
         bool framing = false;
         void CloseFrame()
@@ -333,8 +373,8 @@ public static class LetterPdf
             CloseFrame();
             pages.Add(page.ToString());
             page.Clear();
-            Open(page, title.Contains("continued", StringComparison.OrdinalIgnoreCase) ? title : title + " (continued)", subtitle, phone, site);
-            top = FullSheet() ? 674f : 770f;
+            Open(page, title.Contains("continued", StringComparison.OrdinalIgnoreCase) ? title : title + " (continued)", subtitle, phone, site, office);
+            top = FullSheet() ? 710f : 770f;
             framing = false;
             if (again) OpenFrame();
         }
@@ -386,11 +426,7 @@ public static class LetterPdf
                 foot.Append("0.043 0.400 0.263 rg 200 16 195 18 re f\n1 1 1 rg\n");
                 Text(foot, 236, 21, 8, "Page " + (i + 1) + " of " + pages.Count);
             }
-            else if (pages.Count > 1)
-            {
-                foot.Append("0.07 0.16 0.14 rg\n");
-                Text(foot, 392, 700, 8, "Page " + (i + 1) + " / " + pages.Count);
-            }
+            else DrawFoot(foot, i + 1, pages.Count);
             pages[i] = foot.ToString();
         }
         return Assemble(pages);
@@ -590,22 +626,21 @@ public static class LetterPdf
         if (line.Length > 0) yield return (line, first);
     }
 
-    static float Open(StringBuilder b, string title, string subtitle, string phone, string site)
+    static float Open(StringBuilder b, string title, string subtitle, string phone, string site, string office = "")
     {
         if (FullSheet())
         {
             b.Append("q 595 0 0 842 0 0 cm /Im0 Do Q\n");
-            b.Append("1 1 1 rg 118 688 360 46 re f\n");
-            b.Append("0.10 0.45 0.32 RG 1.2 w 118 688 360 46 re S\n");
-            b.Append("0.07 0.16 0.14 rg\n");
-            Text(b, 132, 712, 12, Clean(title.ToUpperInvariant()));
-            Text(b, 132, 696, 8, Clean(subtitle));
-            return 656;
+            DrawHeader(b, string.IsNullOrWhiteSpace(office) ? "City Ride, Quetta Balochistan" : office, phone, site);
+            b.Append("0.118 0.161 0.227 rg\n");
+            WriteText(b, 40, 746, 12, Clean(title), true);
+            if (!string.IsNullOrWhiteSpace(subtitle)) Text(b, 40, 730, 8, Clean(subtitle));
+            return 712;
         }
-        b.Append("0.04 0.40 0.26 rg 28 800 539 26 re f\n1 1 1 rg\n");
-        Text(b, 40, 808, 13, Clean(title));
-        b.Append("0.08 0.16 0.14 rg\n");
-        Text(b, 40, 784, 9, Clean(subtitle + (string.IsNullOrWhiteSpace(phone) ? "" : "   Tel " + phone) + "   " + site));
+        b.Append("0.059 0.420 0.314 rg 28 800 539 26 re f\n1 1 1 rg\n");
+        Text(b, 40, 808, 13, Clean(string.IsNullOrWhiteSpace(title) ? "City Ride (C-Ride)" : title));
+        b.Append("0.118 0.161 0.227 rg\n");
+        Text(b, 40, 784, 9, Clean(subtitle + (string.IsNullOrWhiteSpace(phone) ? "" : "   Tel " + phone) + "   " + (string.IsNullOrWhiteSpace(site) ? "https://cityride.com" : site)));
         return 760;
     }
 

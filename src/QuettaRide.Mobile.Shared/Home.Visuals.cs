@@ -63,7 +63,7 @@ public partial class Home
         title.FontSize = 34;
         title.Margin = new Thickness(17, 20, 17, 13);
         title.VerticalOptions = LayoutOptions.End;
-        var art = new Image { Source = "quetta_street.jpg", Aspect = Aspect.AspectFill, HeightRequest = 164 };
+        var art = new Image { Source = "city_street.jpg", Aspect = Aspect.AspectFill, HeightRequest = 164 };
         var scene = new Grid { MinimumHeightRequest = 164, IsClippedToBounds = true,
             BackgroundColor = C("#15253d") };
         scene.Add(art);

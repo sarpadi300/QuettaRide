@@ -16,8 +16,8 @@
     <AndroidResource Include="$(MSBuildThisFileDirectory)Images/service_*.xml" Link="Resources/drawable/%(Filename)%(Extension)" />
     <AndroidResource Include="$(MSBuildThisFileDirectory)Images/tab_*.xml" Link="Resources/drawable/%(Filename)%(Extension)" />
     <AndroidResource Include="$(MSBuildThisFileDirectory)Images/menu_*.xml" Link="Resources/drawable/%(Filename)%(Extension)" />
-    <AndroidResource Include="$(MSBuildThisFileDirectory)Images/quetta_street.jpg" Link="Resources/drawable-nodpi/quetta_street.jpg" />
-    <AndroidResource Include="$(MSBuildThisFileDirectory)Images/quetta_day.jpg" Link="Resources/drawable-nodpi/quetta_day.jpg" />
+    <AndroidResource Include="$(MSBuildThisFileDirectory)Images/city_street.jpg" Link="Resources/drawable-nodpi/city_street.jpg" />
+    <AndroidResource Include="$(MSBuildThisFileDirectory)Images/city_day.jpg" Link="Resources/drawable-nodpi/city_day.jpg" />
   </ItemGroup>
   <ItemGroup><AndroidAsset Include="$(MSBuildThisFileDirectory)../QuettaRide.Api/wwwroot/street-map.html" LogicalName="quetta-map.html" /></ItemGroup>
   <ItemGroup><AndroidAsset Include="$(MSBuildThisFileDirectory)../QuettaRide.Api/wwwroot/map-motion.js" LogicalName="map-motion.js" /></ItemGroup>

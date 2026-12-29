@@ -10,7 +10,7 @@ namespace QuettaRide;
 
 public sealed class SiteBook
 {
-    public string Office { get; set; } = "City Ride, Quetta, Balochistan";
+    public string Office { get; set; } = "City Ride, Quetta Balochistan";
     public string Phone { get; set; } = "";
     public string Toll { get; set; } = "";
     public string MapUrl { get; set; } = "";
@@ -89,7 +89,7 @@ public static partial class SiteDesk
     }
 
     static string BrandText(string? value) =>
-        string.IsNullOrEmpty(value) ? value ?? "" : value.Replace("Quetta Ride", "City Ride", StringComparison.Ordinal).Replace("کوئٹہ رائیڈ", "سٹی رائیڈ", StringComparison.Ordinal);
+        string.IsNullOrEmpty(value) ? value ?? "" : value.Replace("Quetta Ride", "City Ride", StringComparison.Ordinal).Replace("کوئٹہ رائیڈ", "سٹی رائیڈ", StringComparison.Ordinal).Replace("City Ride, Quetta, Balochistan", "City Ride, Quetta Balochistan", StringComparison.Ordinal);
 
     static bool RenameBrand(SiteBook book)
     {
@@ -203,10 +203,10 @@ public static partial class SiteDesk
             <!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>
             <title>{{System.Net.WebUtility.HtmlEncode(page.Title)}} · City Ride</title>
             <style>
-            body{margin:0;font:15px/1.45 system-ui,sans-serif;color:#17324a;background:#d7e4ef url('/quetta-day.jpg') center 42%/cover no-repeat fixed}
+            body{margin:0;font:15px/1.45 system-ui,sans-serif;color:#17324a;background:#d7e4ef url('/city-day.jpg') center 42%/cover no-repeat fixed}
             .bar{display:flex;gap:.6rem;align-items:center;width:min(1100px,94vw);margin:.7rem auto;background:rgba(255,255,255,.92);border-radius:1rem;padding:.45rem .7rem;box-shadow:0 8px 24px #12345c22}
             .logo{display:flex;align-items:center;gap:.45rem;width:auto;height:auto;text-decoration:none;color:#0f172a;font-weight:800;flex:none}
-            .logo:before{content:'';width:42px;height:34px;background:url('/ops-mark.svg') center/contain no-repeat;flex:none}
+            .logo:before{content:'';width:36px;height:36px;background:url('/ops-mark.svg') center/contain no-repeat;flex:none}
             .logo b{font-size:1rem;line-height:1.05}
             .logo small{display:block;color:#0b6643;font-size:.68rem;font-weight:750}
             nav{display:flex;flex-wrap:wrap;gap:.35rem;align-items:center}
@@ -318,8 +318,8 @@ public static partial class SiteDesk
         var page = book.Pages.FirstOrDefault(p => p.Slug == slug);
         if (page == null) return Results.NotFound();
         var phone = string.Join(" | ", new[] { book.Phone, book.Toll }.Where(x => !string.IsNullOrWhiteSpace(x)));
-        var pdf = LetterPdf.Document(page.Title, book.Office, TextBlocks(page.Body), phone, "www.quettaride.com");
-        return Results.File(pdf, "application/pdf", "quetta-ride-" + page.Slug + ".pdf");
+        var pdf = LetterPdf.Document(page.Title, book.Office, TextBlocks(page.Body), phone, "https://cityride.com");
+        return Results.File(pdf, "application/pdf", "city-ride-" + page.Slug + ".pdf");
     }
 
     static string HomeCards(SiteBook book)
@@ -1083,7 +1083,7 @@ public static partial class AdminEndpoints
             ("Mailing Address", file.Address), ("Home Address", file.Home)
         };
         var pdf = LetterPdf.Agreement("Rider agreement", rider.Name, facts, terms, file.SignedName, file.Agreed ? "Yes" : "No", DateTime.UtcNow.AddHours(5).ToString("yyyy-MM-dd"), book.Office, book.Phone);
-        return Results.File(pdf, "application/pdf", "quetta-ride-agreement.pdf");
+        return Results.File(pdf, "application/pdf", "city-ride-agreement.pdf");
     }
 
     static string PrettyPhone(string? value)

@@ -86,7 +86,7 @@ public sealed class PinMap : GraphicsView, IDrawable
         var paper = Tone("#e9edf4", "#1d2633");
         var grid = Tone("#ced4dd", "#303a4a");
         var ink = Tone("#232d3c", "#e0e6ee");
-        var marker = Tone("#184880", "#7ba3df");
+        var marker = Tone("#0F6B50", "#8FCBB4");
         var amber = Tone("#F5B644", "#FFCC70");
         var scale = ProjectionScale(width, height);
         float X(double lng) => (float)(width / 2 + (lng - midLng) * longitudeFactor * scale);
