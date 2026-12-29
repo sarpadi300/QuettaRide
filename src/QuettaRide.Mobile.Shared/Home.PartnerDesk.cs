@@ -239,7 +239,7 @@ public partial class Home
         var top = new Grid { ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) } };
         var titles = new VerticalStackLayout { Spacing = 0 };
         titles.Add(Ink(L("Rider Profile", "رائیڈر پروفائل"), 16, "#F8FAFC", true));
-        titles.Add(Ink(L("Quetta Ride Partner", "کوئٹہ رائیڈ پارٹنر"), 11, "#4ADE80"));
+        titles.Add(Ink(L("City Ride Partner", "سٹی رائیڈ پارٹنر"), 11, "#4ADE80"));
         top.Add(titles);
         var lang = new Button
         {
@@ -375,7 +375,7 @@ public partial class Home
         Start("about", L("About", "تعارف"));
         PartnerSurface();
         Body.Add(Ink(L("About & privacy", "تعارف اور رازداری"), 16, "#F8FAFC", true));
-        Body.Add(Ink(L("Quetta Ride keeps your name, phone, vehicle, documents and trip payments so dispatch can verify the account and settle cash.", "کوئٹہ رائیڈ نام، فون، گاڑی، دستاویزات اور سفر کی ادائیگی اس لیے رکھتا ہے کہ ڈسپیچ اکاؤنٹ کی تصدیق اور نقد تصفیہ کر سکے۔"), 13, "#CBD5E1"));
+        Body.Add(Ink(L("City Ride keeps your name, phone, vehicle, documents and trip payments so dispatch can verify the account and settle cash.", "سٹی رائیڈ نام، فون، گاڑی، دستاویزات اور سفر کی ادائیگی اس لیے رکھتا ہے کہ ڈسپیچ اکاؤنٹ کی تصدیق اور نقد تصفیہ کر سکے۔"), 13, "#CBD5E1"));
         Body.Add(Ink(L("Your live location is used only while you are online or on a trip. Support reports are not an emergency service.", "آپ کا براہِ راست مقام صرف آن لائن یا سفر کے دوران استعمال ہوتا ہے۔ سپورٹ رپورٹ ہنگامی سروس نہیں۔"), 13, "#CBD5E1"));
         var menu = new VerticalStackLayout();
         DeskLine(menu, L("Contact support", "سپورٹ سے رابطہ"), info.Str("supportPhone"), ContactUs, true);

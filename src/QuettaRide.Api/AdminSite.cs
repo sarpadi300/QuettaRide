@@ -10,7 +10,7 @@ namespace QuettaRide;
 
 public sealed class SiteBook
 {
-    public string Office { get; set; } = "Quetta Ride, Quetta, Balochistan";
+    public string Office { get; set; } = "City Ride, Quetta, Balochistan";
     public string Phone { get; set; } = "";
     public string Toll { get; set; } = "";
     public string MapUrl { get; set; } = "";
@@ -82,7 +82,43 @@ public static partial class SiteDesk
             File.WriteAllText(path, JsonSerializer.Serialize(book, Json));
             return book;
         }
-        return JsonSerializer.Deserialize<SiteBook>(File.ReadAllText(path), Json) ?? Starter();
+        var loaded = JsonSerializer.Deserialize<SiteBook>(File.ReadAllText(path), Json) ?? Starter();
+        if (RenameBrand(loaded))
+            Save(loaded);
+        return loaded;
+    }
+
+    static string BrandText(string? value) =>
+        string.IsNullOrEmpty(value) ? value ?? "" : value.Replace("Quetta Ride", "City Ride", StringComparison.Ordinal).Replace("کوئٹہ رائیڈ", "سٹی رائیڈ", StringComparison.Ordinal);
+
+    static bool RenameBrand(SiteBook book)
+    {
+        bool changed = false;
+        string Touch(string? value)
+        {
+            var next = BrandText(value);
+            if (!string.Equals(next, value ?? "", StringComparison.Ordinal)) changed = true;
+            return next;
+        }
+        book.Office = Touch(book.Office);
+        book.Header = Touch(book.Header);
+        book.Footer = Touch(book.Footer);
+        foreach (var page in book.Pages)
+        {
+            page.Title = Touch(page.Title);
+            page.Body = Touch(page.Body);
+        }
+        foreach (var card in book.Cards)
+        {
+            card.Title = Touch(card.Title);
+            card.Line = Touch(card.Line);
+        }
+        foreach (var slide in book.Slides)
+        {
+            slide.Title = Touch(slide.Title);
+            slide.Caption = Touch(slide.Caption);
+        }
+        return changed;
     }
 
     public static void Save(SiteBook book)
@@ -95,7 +131,7 @@ public static partial class SiteDesk
     {
         Pages =
         [
-            new() { Slug = "home", Title = "Quetta Ride", Home = true, OnMenu = true, Body = "<p>Rides and deliveries across Quetta. Book from the app, or call the office.</p>" },
+            new() { Slug = "home", Title = "City Ride", Home = true, OnMenu = true, Body = "<p>Rides and deliveries across Quetta. Book from the app, or call the office.</p>" },
             new() { Slug = "terms", Title = "Terms and conditions", OnMenu = true, Body = "<p>Write the rider and customer terms here. They appear on the public site and on the rider agreement.</p>" },
             new() { Slug = "mission", Title = "Our mission", OnMenu = true, Body = "<p>Safe, simple rides for Quetta and, later, the rest of Balochistan.</p>" },
             new() { Slug = "services", Title = "Our service", OnMenu = true, Body = "<p>Bike, rickshaw, Car-Eco, Car-AC, cargo and delivery.</p>" },
@@ -165,11 +201,14 @@ public static partial class SiteDesk
         }
         var html = $$"""
             <!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>
-            <title>{{System.Net.WebUtility.HtmlEncode(page.Title)}} · Quetta Ride</title>
+            <title>{{System.Net.WebUtility.HtmlEncode(page.Title)}} · City Ride</title>
             <style>
             body{margin:0;font:15px/1.45 system-ui,sans-serif;color:#17324a;background:#d7e4ef url('/quetta-day.jpg') center 42%/cover no-repeat fixed}
             .bar{display:flex;gap:.6rem;align-items:center;width:min(1100px,94vw);margin:.7rem auto;background:rgba(255,255,255,.92);border-radius:1rem;padding:.45rem .7rem;box-shadow:0 8px 24px #12345c22}
-            .logo{width:42px;height:34px;background:url('/ops-mark.svg') center/contain no-repeat;flex:none}
+            .logo{display:flex;align-items:center;gap:.45rem;width:auto;height:auto;text-decoration:none;color:#0f172a;font-weight:800;flex:none}
+            .logo:before{content:'';width:42px;height:34px;background:url('/ops-mark.svg') center/contain no-repeat;flex:none}
+            .logo b{font-size:1rem;line-height:1.05}
+            .logo small{display:block;color:#0b6643;font-size:.68rem;font-weight:750}
             nav{display:flex;flex-wrap:wrap;gap:.35rem;align-items:center}
             nav a,nav summary{color:#1d3c4f;text-decoration:none;font-weight:650;background:#fff;border:1px solid #e6eef3;border-radius:999px;padding:.32rem .75rem}
             .drop{position:relative}.drop summary{cursor:pointer;list-style:none}.drop summary::-webkit-details-marker{display:none}
@@ -230,10 +269,10 @@ public static partial class SiteDesk
             h1{font-size:1.25rem}
             }
             </style>
-            <header class=bar><a class=logo href='/' aria-label='Quetta Ride'></a><nav id=sitenav>{{menu}}</nav>
+            <header class=bar><a class=logo href='/' aria-label='City Ride'><b>City Ride</b><small>C-Ride</small></a><nav id=sitenav>{{menu}}</nav>
             <button class=menu-btn type=button aria-label='Open menu' onclick="document.getElementById('sitenav').classList.toggle('open')">Menu</button>
             <button class=lang type=button onclick="document.documentElement.lang=document.documentElement.lang=='ur'?'en':'ur';document.documentElement.dir=document.documentElement.lang=='ur'?'rtl':'ltr'">اردو</button></header>
-            <section class=hero><h1>{{System.Net.WebUtility.HtmlEncode(page.Home ? "Quetta Ride — Rides & deliveries across Quetta" : page.Title)}}</h1>
+            <section class=hero><h1>{{System.Net.WebUtility.HtmlEncode(page.Home ? "City Ride (C-Ride) — Rides & deliveries across Quetta" : page.Title)}}</h1>
             <p>{{intro}}</p>
             {{pills}}
             <div class=actions><a class=get href='/downloads/QuettaRide-Customer.apk'>Download app</a>{{call}}{{pdf}}</div></section>
@@ -379,7 +418,7 @@ public static partial class SiteDesk
         if (t.Contains("service")) return "Bike, rickshaw, car, cargo and delivery across Quetta.";
         if (t.Contains("safety")) return "Share your trip, check the rider, and call the office if something is wrong.";
         if (t.Contains("privacy")) return "We keep phone numbers and trip details to run the service. We do not sell them.";
-        return "Quetta Ride — rides and deliveries across Quetta.";
+        return "City Ride — rides and deliveries across Quetta.";
     }
 
     static string Grab(string text, string label)
@@ -896,7 +935,7 @@ public static partial class AdminEndpoints
                 "<p class=note-box>Leave the password blank to keep the current one. A rider signs in with this password. There is no SMS code.</p>" +
                 "<form class='rider-file' action='/admin/rider-files' method=post>" + Token(ctx, af) + fields + "</form>"));
         }
-        return ConsolePage(ctx, "Rider files", "Search, filter and print. The PDF uses the Quetta Ride letterhead.", body.ToString());
+        return ConsolePage(ctx, "Rider files", "Search, filter and print. The PDF uses the City Ride letterhead.", body.ToString());
     }
 
     static int FileScore(RiderFile file)

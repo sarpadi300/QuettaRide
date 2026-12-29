@@ -548,24 +548,24 @@ public partial class Home
         brand.Add(new Label { Text = "△", FontSize = 22, TextColor = C("#C4922E"), VerticalOptions = LayoutOptions.Center });
         var words = new VerticalStackLayout { Spacing = 0 };
         var title = new FormattedString();
-        title.Spans.Add(new Span { Text = "Quetta ", FontSize = 20, FontAttributes = FontAttributes.Bold, TextColor = C("#C4922E") });
+        title.Spans.Add(new Span { Text = "City ", FontSize = 20, FontAttributes = FontAttributes.Bold, TextColor = C("#C4922E") });
         title.Spans.Add(new Span { Text = "Ride", FontSize = 20, FontAttributes = FontAttributes.Bold, TextColor = C("#111827") });
         words.Add(new Label { FormattedText = title });
-        words.Add(new Label { Text = Partner ? L("Rider partner", "رائیڈر پارٹنر") : L("Rides & deliveries", "سواریاں اور ترسیل"), FontSize = 12, TextColor = C("#6B5A3E") });
+        words.Add(new Label { Text = Partner ? L("C-Ride · Rider", "سی-رائیڈ · رائیڈر") : L("C-Ride", "سی-رائیڈ"), FontSize = 12, TextColor = C("#6B5A3E") });
         brand.Add(words);
         header.Add(brand);
         header.Add(ScenicLanguageChip(), 1, 0);
         var card = new VerticalStackLayout { Spacing = 6, Padding = new Thickness(18, 22), HorizontalOptions = LayoutOptions.Fill };
         card.Add(MountainMark());
-        card.Add(new Label { Text = "Quetta Ride", FontSize = 28, FontAttributes = FontAttributes.Bold, TextColor = C("#0F172A"), HorizontalTextAlignment = TextAlignment.Center });
-        card.Add(new Label { Text = L("Connecting Quetta", "کوئٹہ کو جوڑ رہے ہیں"), FontSize = 15, TextColor = C("#64748B"), HorizontalTextAlignment = TextAlignment.Center });
+        card.Add(new Label { Text = "City Ride", FontSize = 28, FontAttributes = FontAttributes.Bold, TextColor = C("#0F172A"), HorizontalTextAlignment = TextAlignment.Center });
+        card.Add(new Label { Text = "C-Ride", FontSize = 15, TextColor = C("#64748B"), HorizontalTextAlignment = TextAlignment.Center });
         var spin = new GraphicsView
         {
             Drawable = new GreenRing(), WidthRequest = 52, HeightRequest = 52,
             HorizontalOptions = LayoutOptions.Center, InputTransparent = true, Margin = new Thickness(0, 8, 0, 4)
         };
         card.Add(spin);
-        card.Add(new Label { Text = caption.Length > 0 ? caption : L("Opening Quetta Ride...", "کوئٹہ رائیڈ کھل رہا ہے..."), FontSize = 16, FontAttributes = FontAttributes.Bold, TextColor = C("#0F172A"), HorizontalTextAlignment = TextAlignment.Center });
+        card.Add(new Label { Text = caption.Length > 0 ? caption : L("Opening City Ride...", "سٹی رائیڈ کھل رہا ہے..."), FontSize = 16, FontAttributes = FontAttributes.Bold, TextColor = C("#0F172A"), HorizontalTextAlignment = TextAlignment.Center });
         var track = new Grid { HeightRequest = 6, Margin = new Thickness(28, 8, 28, 0) };
         track.Add(new BoxView { Color = C("#D1FAE5"), CornerRadius = 3 });
         var fill = new BoxView { Color = C("#16A34A"), WidthRequest = 72, HorizontalOptions = LayoutOptions.Start, CornerRadius = 3 };
@@ -634,11 +634,11 @@ public partial class Home
     {
         var mark = new Label { Text = "△", FontSize = 26, TextColor = C("#C4922E"), VerticalOptions = LayoutOptions.Center, Margin = new Thickness(0, 0, 8, 0) };
         var name = new FormattedString();
-        name.Spans.Add(new Span { Text = "Quetta ", TextColor = C("#C4922E"), FontAttributes = FontAttributes.Bold, FontSize = 22 });
+        name.Spans.Add(new Span { Text = "City ", TextColor = C("#C4922E"), FontAttributes = FontAttributes.Bold, FontSize = 22 });
         name.Spans.Add(new Span { Text = "Ride", TextColor = C("#1F2937"), FontAttributes = FontAttributes.Bold, FontSize = 22 });
         var words = new VerticalStackLayout { Spacing = 0 };
         words.Add(new Label { FormattedText = name });
-        words.Add(new Label { Text = L("Rides & deliveries", "سواریاں اور ترسیل"), FontSize = 12, TextColor = C("#6B5A3E") });
+        words.Add(new Label { Text = L("C-Ride", "سی-رائیڈ"), FontSize = 12, TextColor = C("#6B5A3E") });
         var brand = new HorizontalStackLayout { Spacing = 0 };
         brand.Add(mark);
         brand.Add(words);
@@ -973,7 +973,7 @@ public partial class Home
         {
             Glass(false);
             Start("partner-note", L("Become a rider", "رائیڈر بنیں"));
-            Notice(L("Riders use the separate Quetta Ride Rider app.", "رائیڈرز الگ کوئٹہ رائیڈ رائیڈر ایپ استعمال کرتے ہیں۔"));
+            Notice(L("Riders use the separate City Ride Rider app.", "رائیڈرز الگ سٹی رائیڈ رائیڈر ایپ استعمال کرتے ہیں۔"));
             Button(L("Download the rider app", "رائیڈر ایپ ڈاؤن لوڈ کریں"), async () =>
             {
                 await Launcher.Default.OpenAsync("https://ride.sarpadi.com/downloads/QuettaRide-Rider.apk");
@@ -1066,7 +1066,7 @@ public partial class Home
         {
             Drawer.IsVisible = false;
             Start("partner-note", L("Become a rider", "رائیڈر بنیں"));
-            Notice(L("Riders use the separate Quetta Ride Rider app. Ask the office for the rider download.", "رائیڈرز الگ کوئٹہ رائیڈ رائیڈر ایپ استعمال کرتے ہیں۔ دفتر سے رائیڈر ایپ حاصل کریں۔"));
+            Notice(L("Riders use the separate City Ride Rider app. Ask the office for the rider download.", "رائیڈرز الگ سٹی رائیڈ رائیڈر ایپ استعمال کرتے ہیں۔ دفتر سے رائیڈر ایپ حاصل کریں۔"));
             Button(L("Contact the office", "دفتر سے رابطہ کریں"), ContactUs);
             Back();
             return Task.CompletedTask;
@@ -1127,7 +1127,7 @@ public partial class Home
             {
                 var text = string.Join("\n", rows.OfType<JsonNode>().Select(ride => TripWhen(ride.Str("created")) + "  " + ride.Str("state") + "  Rs. " + Rupees((long)ride.Num("fare")) + "  " + ride.Str("pickup") + " → " + ride.Str("destination")));
                 if (text.Length == 0) text = L("No bookings in this list.", "اس فہرست میں کوئی بکنگ نہیں۔");
-                await Share.Default.RequestAsync(new ShareTextRequest { Title = L("Quetta Ride statement", "کوئٹہ رائیڈ کا بیان"), Text = text });
+                await Share.Default.RequestAsync(new ShareTextRequest { Title = L("City Ride statement", "سٹی رائیڈ کا بیان"), Text = text });
             };
             share.Add(icon, 1, 0);
             list.Add(share);

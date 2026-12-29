@@ -137,7 +137,7 @@ foreach (var package in new[] { "QuettaRide-Customer.apk", "QuettaRide-Rider.apk
             : Results.NotFound();
     });
 }
-app.MapGet("/health/live",()=>Results.Ok(new{service="Quetta Ride"}));
+app.MapGet("/health/live",()=>Results.Ok(new{service="City Ride"}));
 app.MapGet("/health/ready",async(RideDb db)=>await db.Database.CanConnectAsync()&&await db.Set<Policy>().AnyAsync()?Results.Ok():Results.StatusCode(503));
 app.MapHub<RideHub>("/live", options=>options.CloseOnAuthenticationExpiration=true).RequireAuthorization("mobile");
 var api=app.MapGroup("/api").AddEndpointFilter<WriteFilter>();

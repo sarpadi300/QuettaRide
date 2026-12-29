@@ -325,7 +325,7 @@ public static partial class AdminEndpoints
                 using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(6));
                 foreach (var token in tokens.Distinct())
                 {
-                    try { await push.SendText(token, "Quetta Ride", text, budget.Token); }
+                    try { await push.SendText(token, "City Ride", text, budget.Token); }
                     catch (Exception) { break; }
                 }
             }

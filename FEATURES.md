@@ -1,6 +1,6 @@
-# Quetta Ride feature coverage
+# City Ride feature coverage
 
-Quetta Ride runs a customer Android app, a partner Android app and a staff web console backed by one API. This comparison uses Bykea's published customer and partner descriptions. Prices, promotions, merchants, credit providers and insurance policies belong to the Quetta Ride operator.
+City Ride runs a customer Android app, a partner Android app and a staff web console backed by one API. This comparison uses Bykea's published customer and partner descriptions. Prices, promotions, merchants, credit providers and insurance policies belong to the City Ride operator.
 
 | Service | Customer and partner workflow | Operator workflow or dependency |
 | --- | --- | --- |
@@ -34,7 +34,7 @@ The automated ride test includes a 4.5-star rider with a pickup estimate of 174 
 
 For pickup estimates and fare quotes, the Google Routes adapter requests motorcycle routes for bikes and driving routes for cars and rickshaws. Provider tests inspect the outbound request and return controlled distances and durations for each mode. Live road estimates require a configured Google Maps key.
 
-Bykea describes nearby partners, assignment confirmation and trip tracking. Its public customer description does not give the algorithm used to rank drivers. Quetta Ride's comparison screen uses the profile information documented for customer choice by inDrive Pakistan, with a locally defined order and fixed pricing. [Bykea customer app](https://play.google.com/store/apps/details?id=com.bykea.pk) · [inDrive Pakistan city rides](https://indrive.com/en-pk/city-rides)
+Bykea describes nearby partners, assignment confirmation and trip tracking. Its public customer description does not give the algorithm used to rank drivers. City Ride's comparison screen uses the profile information documented for customer choice by inDrive Pakistan, with a locally defined order and fixed pricing. [Bykea customer app](https://play.google.com/store/apps/details?id=com.bykea.pk) · [inDrive Pakistan city rides](https://indrive.com/en-pk/city-rides)
 
 ### Automated coverage
 

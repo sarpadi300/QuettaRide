@@ -239,10 +239,10 @@ public static partial class AdminEndpoints
                     $"<span class='lamp {(row.Enabled?"on":"off")}'><i></i>{(row.Enabled?"Active":"Paused")}</span>{edit}{remove}</div>");
             }
             if(group.Key=="Vehicles")
-                body.Append("<section class=panel><div class=svc-head><div><h2>Vehicles & Services</h2><p>Manage vehicle categories, availability, and delivery options.</p></div><a class='action tone-navy' href='/admin/pricing'>+ Add New Vehicle / Service</a></div>"+cards+"<p class=field-hint>Newly added or updated services automatically propagate to active Fares, Rider Registration forms, and the Quetta Ride Customer Mobile App.</p></section>");
+                body.Append("<section class=panel><div class=svc-head><div><h2>Vehicles & Services</h2><p>Manage vehicle categories, availability, and delivery options.</p></div><a class='action tone-navy' href='/admin/pricing'>+ Add New Vehicle / Service</a></div>"+cards+"<p class=field-hint>Newly added or updated services automatically propagate to active Fares, Rider Registration forms, and the City Ride Customer Mobile App.</p></section>");
             else body.Append(Panel(group.Key,cards.ToString()));
         }
-        return ConsolePage(ctx,"Service switches","Control new requests across Quetta Ride. Active trips can continue to completion.",
+        return ConsolePage(ctx,"Service switches","Control new requests across City Ride. Active trips can continue to completion.",
             "<p class=crumb>Configuration / Service switches</p>"+body);
     }
 

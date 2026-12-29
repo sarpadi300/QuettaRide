@@ -27,14 +27,14 @@ public class RiderGpsService:Service
     public override IBinder? OnBind(Intent? intent)=>null;
     public override StartCommandResult OnStartCommand(Intent? intent,StartCommandFlags flags,int startId){
         var manager=(NotificationManager)GetSystemService(NotificationService)!;manager.CreateNotificationChannel(new NotificationChannel("qr-location","Rider location",NotificationImportance.Low));
-        var note=new Notification.Builder(this,"qr-location").SetSmallIcon(ApplicationInfo!.Icon).SetContentTitle("Quetta Ride Partner").SetContentText("Sharing rider location while online").SetOngoing(true).Build();
+        var note=new Notification.Builder(this,"qr-location").SetSmallIcon(ApplicationInfo!.Icon).SetContentTitle("City Ride Partner").SetContentText("Sharing rider location while online").SetOngoing(true).Build();
         StartForeground(1842,note);if(stop==null){RoadWarnings.Changed+=UpdateNotification;stop=new();_=Track(stop.Token);}return StartCommandResult.NotSticky;
     }
     void UpdateNotification(){
         var manager=(NotificationManager)GetSystemService(NotificationService)!;
         var warning=RoadWarnings.Message;
         using var note=new Notification.Builder(this,"qr-location").SetSmallIcon(ApplicationInfo!.Icon)
-            .SetContentTitle(warning.Length>0?"Quetta Ride · Restricted area":"Quetta Ride Partner")
+            .SetContentTitle(warning.Length>0?"City Ride · Restricted area":"City Ride Partner")
             .SetContentText(warning.Length>0?warning:"Sharing rider location while online").SetOngoing(true).Build();
         manager.Notify(1842,note);
     }

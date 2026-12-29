@@ -50,7 +50,7 @@ public sealed class RideMessagingService:Firebase.Messaging.FirebaseMessagingSer
         var pending = Android.App.PendingIntent.GetActivity(context, 70, launch, Android.App.PendingIntentFlags.UpdateCurrent | Android.App.PendingIntentFlags.Immutable);
         int icon = context.ApplicationInfo?.Icon ?? Android.Resource.Drawable.StatNotifyMore;
         var built = new Android.App.Notification.Builder(context, "rides")
-            .SetContentTitle(title.Length == 0 ? "Quetta Ride" : title)!
+            .SetContentTitle(title.Length == 0 ? "City Ride" : title)!
             .SetContentText(body)!
             .SetStyle(new Android.App.Notification.BigTextStyle().BigText(body))!
             .SetSmallIcon(icon)!

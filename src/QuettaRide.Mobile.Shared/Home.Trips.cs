@@ -347,7 +347,7 @@ public partial class Home
                 L("Share the trip status and approximate rider location for up to two hours.", "دو گھنٹے تک سفر کی حالت اور رائیڈر کا تخمینی مقام شیئر کریں۔"), async () =>
                 {
                     var link=await api.Call("customer/trips/"+id+"/sharing",new {});
-                    await Share.Default.RequestAsync(new ShareTextRequest { Title=L("Quetta Ride trip", "کوئٹہ رائیڈ کا سفر"), Uri=link.Str("url") });
+                    await Share.Default.RequestAsync(new ShareTextRequest { Title=L("City Ride trip", "سٹی رائیڈ کا سفر"), Uri=link.Str("url") });
                 });
             Button(L("Stop trip sharing", "سفر شیئر کرنا بند کریں"), async () =>
             {
@@ -1047,7 +1047,7 @@ public partial class Home
             var rules = (await api.Call("partner/document-rules")).AsArray();
             var rule = rules.OfType<JsonNode>().FirstOrDefault(item => item.Str("kind") == kind);
             if (rule != null && rule["appUpload"]?.GetValue<bool>() == false)
-                throw new Exception(L("Bring the original to the Quetta Ride office.", "اصل دستاویز کوئٹہ رائیڈ دفتر میں لائیں۔"));
+                throw new Exception(L("Bring the original to the City Ride office.", "اصل دستاویز سٹی رائیڈ دفتر میں لائیں۔"));
         }
         catch (Exception ex) when (ex is not HttpRequestException) { throw; }
         var file = await FilePicker.PickAsync(new PickOptions { FileTypes = FilePickerFileType.Images });

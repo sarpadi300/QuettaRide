@@ -1,4 +1,4 @@
-"""Start an isolated Quetta Ride HTTP API with a temporary database and staff account."""
+"""Start an isolated City Ride HTTP API with a temporary database and staff account."""
 from contextlib import contextmanager
 import pathlib
 import socket

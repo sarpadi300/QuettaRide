@@ -28,7 +28,7 @@ public partial class Home : ContentPage
         InitializeComponent();
         live = new LiveUpdates((id,kind,ride) => _ = OnLiveNotice(id,kind,ride));
         SetLanguage();
-        Start("loading", L("Opening Quetta Ride", "کوئٹہ رائیڈ کھل رہی ہے"));
+        Start("loading", L("Opening City Ride", "سٹی رائیڈ کھل رہی ہے"));
         Loading();
     }
 
@@ -135,7 +135,7 @@ public partial class Home : ContentPage
             if (!api.LoggedIn && screen is not ("login" or "signup" or "recovery" or "reset" or "smslogin" or "code")) Login();
             else if (screen == "loading")
             {
-                Start("loading", L("Quetta Ride", "کوئٹہ رائیڈ"));
+                Start("loading", L("City Ride", "سٹی رائیڈ"));
                 bool closedTest = ex is HttpRequestException http && http.StatusCode == System.Net.HttpStatusCode.NotFound
                     && (RideClient.TestingBuild || api.Address.Contains("/testing", StringComparison.OrdinalIgnoreCase));
                 Button(L("Try again", "دوبارہ کوشش کریں"), () => Dashboard());
@@ -165,7 +165,7 @@ public partial class Home : ContentPage
     {
         FlowDirection = ur ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
         SemanticProperties.SetDescription(MenuButton,L("Open menu","مینو کھولیں"));
-        Brand.Text = L("Quetta Ride", "کوئٹہ رائیڈ");
+        Brand.Text = L("City Ride", "سٹی رائیڈ");
         BrandRole.Text = Partner ? L("Rider partner", "رائیڈر پارٹنر") : L("Rides & deliveries", "سواریاں اور ترسیل");
         Language.Text = ur ? "English" : "اردو";
         SemanticProperties.SetDescription(Language, ur ? "Switch to English" : "اردو منتخب کریں");

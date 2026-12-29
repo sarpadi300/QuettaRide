@@ -7,13 +7,13 @@ namespace QuettaRide;
 
 public static partial class AdminEndpoints
 {
-    const string Brand = "<span class=brand><img src=/ops-mark.svg width=44 height=44 alt=''><span>Quetta Ride<small>Operations</small></span></span>";
+    const string Brand = "<span class=brand><img src=/ops-mark.svg width=44 height=44 alt=''><span>City Ride<small>C-Ride</small></span></span>";
 
     static IResult DocumentPage(string title, string page, int status = 200) =>
         Results.Content($"""
             <!doctype html><html lang="en"><head><meta charset="utf-8">
             <meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#101f3b">
-            <title>{E(title)} · Quetta Ride</title><link rel="icon" type="image/svg+xml" href="/ops-mark.svg">
+            <title>{E(title)} · City Ride</title><link rel="icon" type="image/svg+xml" href="/ops-mark.svg">
             <link rel="stylesheet" href="/ops.css"><link rel="stylesheet" href="/look.css"></head><body><a class="skip" href="#content">Skip to content</a>{page}</body></html>
             """, "text/html; charset=utf-8", statusCode: status);
 
@@ -28,7 +28,7 @@ public static partial class AdminEndpoints
         return DocumentPage("Sign in",$"""
             <main id="content" class="login">
               <div class="login-card">
-                <aside class="login-art" aria-label="Quetta Ride operations">
+                <aside class="login-art" aria-label="City Ride operations">
                   {Brand}
                 </aside>
                 <section class="login-panel">

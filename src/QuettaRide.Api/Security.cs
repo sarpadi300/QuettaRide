@@ -81,7 +81,7 @@ public sealed partial class Accounts(RideDb db, IConfiguration config, IHttpClie
             if(string.IsNullOrWhiteSpace(sid)||string.IsNullOrWhiteSpace(token)||string.IsNullOrWhiteSpace(from)) throw new RuleError("SMS delivery is unavailable.",503);
             using var msg=new HttpRequestMessage(HttpMethod.Post,$"https://api.twilio.com/2010-04-01/Accounts/{Uri.EscapeDataString(sid)}/Messages.json");
             msg.Headers.Authorization=new AuthenticationHeaderValue("Basic",Convert.ToBase64String(Encoding.ASCII.GetBytes(sid+":"+token)));
-            msg.Content=new FormUrlEncodedContent(new Dictionary<string,string>{{"To",phone},{"From",from},{"Body",$"Your Quetta Ride code is {code}. Valid for 4 minutes."}});
+            msg.Content=new FormUrlEncodedContent(new Dictionary<string,string>{{"To",phone},{"From",from},{"Body",$"Your City Ride code is {code}. Valid for 4 minutes."}});
             using var response=await http.CreateClient("providers").SendAsync(msg);
             if(!response.IsSuccessStatusCode) throw new RuleError("SMS delivery failed. Try again later.",503);
         }

@@ -12,7 +12,7 @@ internal static class TestPage
     private const string Html = """
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Test a ride · Quetta Ride</title>
+<title>Test a ride · City Ride</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f5f6ef;color:#152236;font:1rem/1.55 "Segoe UI",Roboto,sans-serif}
 header{background:#12233d;color:#fff;border-bottom:4px solid #edb34f}header div,main{max-width:54rem;margin:auto;padding:1rem 1.25rem}
@@ -26,7 +26,7 @@ a:hover{background:#082044}button{background:#e2e8f0;border:1px solid #9fabbd;co
 label{display:block;font-size:.91rem;font-weight:650;margin:.9rem 0 .35rem}.field{display:flex;gap:.4rem}input{min-width:0;width:100%;border:1px solid #9fabbd;border-radius:8px;padding:.45rem;font-family:monospace}
 .guide ol{padding-left:1.4rem;margin-bottom:0}.guide li+li{margin-top:.55rem}#status{min-height:1.6em;color:#384559;margin-top:1rem}
 :focus-visible{outline:3px solid #a45707;outline-offset:3px}[hidden]{display:none!important}
-</style></head><body><header><div><span aria-hidden="true">◆</span> Quetta Ride</div></header>
+</style></head><body><header><div><span aria-hidden="true">◆</span> City Ride</div></header>
 <main><h1>Test a ride together</h1><p>Choose a role on each Android phone. You can test from different cities using the simulated pickup in Quetta.</p>
 <p id="status" role="status">Open the full invitation link to load your sign-in codes.</p>
 <section class="apps" aria-label="Test apps">

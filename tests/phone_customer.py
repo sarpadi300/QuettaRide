@@ -39,10 +39,10 @@ def local_api(adb):
     if not any(line.split()[-2:] == ["tcp:5288", "tcp:5288"] for line in mapping.splitlines()):
         raise RuntimeError("The phone needs the USB reverse mapping for port 5288.")
     http = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-    for path, key, expected in (("/health/live", "service", "Quetta Ride"), ("/api/info", "development", True)):
+    for path, key, expected in (("/health/live", "service", "City Ride"), ("/api/info", "development", True)):
         with http.open(ORIGIN + path, timeout=5) as response:
             if response.geturl() != ORIGIN + path or json.load(response).get(key) != expected:
-                raise RuntimeError("The local endpoint did not identify itself as the Quetta Ride development API.")
+                raise RuntimeError("The local endpoint did not identify itself as the City Ride development API.")
 
 
 class Phone:
@@ -79,7 +79,7 @@ class Phone:
     def foreground(self):
         focus = self.adb("shell", "dumpsys window | grep 'mCurrentFocus='")
         if not re.search(r"mCurrentFocus=.*\bpk\.quettaride\.customer/", focus):
-            raise RuntimeError("Bring Quetta Ride Customer to the foreground and dismiss any system dialog.")
+            raise RuntimeError("Bring City Ride Customer to the foreground and dismiss any system dialog.")
 
     def tap(self, node):
         if node is None:
@@ -151,7 +151,7 @@ class Phone:
                          "-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER", PACKAGE).splitlines()
                          if line.strip().startswith(PACKAGE + "/")), None)
         if not component:
-            raise RuntimeError("Install the Quetta Ride Customer APK first.")
+            raise RuntimeError("Install the City Ride Customer APK first.")
         self.adb("shell", "am", "start", "-W", "-n", component)
         nodes = self.wait(lambda ns: tab(ns, "Ride") is not None or find(ns, "Sign in") is not None or find(ns, "Sign in by phone") is not None,
                           "Open the English Customer sign-in or dashboard screen. Finish any already pending verification.")

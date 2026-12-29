@@ -51,8 +51,8 @@ public partial class Home
     {
         Start("commission-slip",L("Submit payment slip","ادائیگی کی رسید جمع کریں"));
         Card(Stat(method,number));
-        Notice(L("Send the transfer to this Quetta Ride number. Upload your receipt for staff verification.",
-            "اس کوئٹہ رائیڈ نمبر پر رقم بھیجیں اور تصدیق کے لیے رسید اپ لوڈ کریں۔"));
+        Notice(L("Send the transfer to this City Ride number. Upload your receipt for staff verification.",
+            "اس سٹی رائیڈ نمبر پر رقم بھیجیں اور تصدیق کے لیے رسید اپ لوڈ کریں۔"));
         Entry? amount = mode=="Before" ? Field(L("Amount (PKR)","رقم (روپے)"),"",Keyboard.Numeric) : null;
         if (amount==null) Card(Stat(L("Full amount due","کل واجب الادا رقم"),$"PKR {due/100m:0.##}"));
         var reference = Field(L("Transfer reference","منتقلی کا حوالہ"));

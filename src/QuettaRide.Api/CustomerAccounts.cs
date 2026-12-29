@@ -192,7 +192,7 @@ public sealed partial class Accounts
             if (config["RecoveryMail:Username"] is { Length: > 0 } name)
                 mailer.Credentials = new NetworkCredential(name, config["RecoveryMail:Password"]);
         }
-        using var message = new MailMessage(from ?? "test@localhost", email, "Reset your Quetta Ride password",
+        using var message = new MailMessage(from ?? "test@localhost", email, "Reset your City Ride password",
             $"Your password reset code is {code}. It expires in 10 minutes. If you didn't request it, you can ignore this email.");
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(12));
         try { await mailer.SendMailAsync(message, timeout.Token); }
@@ -276,8 +276,8 @@ public sealed partial class Accounts
         if (account is not { Enabled: false }) return;
         var blocked = SiteDesk.Marks().TryGetValue(account.Id.ToString(), out var mark) && mark == "Blocked";
         throw new RuleError(blocked
-            ? "This account is blocked. Call the Quetta Ride office."
-            : "This account is suspended. Call the Quetta Ride office.", 403);
+            ? "This account is blocked. Call the City Ride office."
+            : "This account is suspended. Call the City Ride office.", 403);
     }
 
     static string PartnerVehicle(string? raw)

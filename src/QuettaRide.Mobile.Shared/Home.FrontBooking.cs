@@ -26,7 +26,7 @@ public partial class Home
         foreach(var method in methods ?? ["Cash","Wallet","JazzCash","Easypaisa","Bank"]){
             if(method=="Wallet")Section(L("Online","آن لائن"));
             bool available=manual || method is "Cash" or "Wallet" || PaymentInstructions(method).Length>0;
-            string detail=method switch{"Cash"=>L("Pay at the end of the ride","سفر کے اختتام پر نقد ادا کریں"),"Wallet"=>L("Pay from your Quetta Ride balance","کوئٹہ رائیڈ والیٹ سے ادا کریں"),
+            string detail=method switch{"Cash"=>L("Pay at the end of the ride","سفر کے اختتام پر نقد ادا کریں"),"Wallet"=>L("Pay from your City Ride balance","سٹی رائیڈ والیٹ سے ادا کریں"),
                 _=>available?L("Transfer to top up your ride wallet. Finance verifies the reference.","اپنے والیٹ کے لیے رقم بھیجیں۔ حوالہ نمبر کی تصدیق ہوگی۔"):L("Currently unavailable","فی الحال دستیاب نہیں")};
             if(manual && method!="Cash")detail=L("Transfer directly to your rider at drop-off.","منزل پر براہ راست رائیڈر کو رقم بھیجیں۔");
             if(available)Link(PaymentLabel(method),detail,async()=>{chosenPayment=method;if(fromQuote)ShowQuote();else await Dashboard();});

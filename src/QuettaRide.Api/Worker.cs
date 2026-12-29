@@ -79,7 +79,7 @@ public sealed class Push(IHttpClientFactory http,IConfiguration cfg)
             "RideMessage"=>"New message in your trip chat.",
             _=>parcel?"Open the app for a parcel update.":"Open the app for a ride update."
         };
-        var title=parcel?"Quetta Ride parcel":"Quetta Ride";
+        var title=parcel?"City Ride parcel":"City Ride";
         await Deliver(device,title,body,new Dictionary<string,string>{{"eventId",notice.Id.ToString()},{"kind",notice.Kind},{"parcel",parcel?"1":"0"},{"title",title},{"body",body}},ct,true);
     }
     public Task SendText(string device,string title,string body,CancellationToken ct)=>

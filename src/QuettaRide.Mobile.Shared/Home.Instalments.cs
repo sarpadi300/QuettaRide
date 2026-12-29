@@ -14,8 +14,8 @@ public partial class Home
              Stat(L("Finance provider", "مالیاتی ادارہ"), terms.Str("provider")));
         Section(L("Provider terms", "ادارے کی شرائط"));
         Card(Caption(terms.Str("terms")), Caption(terms.Str("applicationUrl")));
-        Notice(L("By continuing, you agree to these terms and ask Quetta Ride to record a referral. Apply on the provider’s website for its decision. Your basket stays unbooked.",
-            "جاری رکھنے سے آپ ان شرائط سے اتفاق کرتے ہیں اور کوئٹہ رائیڈ کو حوالہ درج کرنے کی اجازت دیتے ہیں۔ فیصلہ حاصل کرنے کے لیے ادارے کی ویب سائٹ پر درخواست دیں۔ آپ کی ٹوکری کا آرڈر بک نہیں ہوگا۔"));
+        Notice(L("By continuing, you agree to these terms and ask City Ride to record a referral. Apply on the provider’s website for its decision. Your basket stays unbooked.",
+            "جاری رکھنے سے آپ ان شرائط سے اتفاق کرتے ہیں اور سٹی رائیڈ کو حوالہ درج کرنے کی اجازت دیتے ہیں۔ فیصلہ حاصل کرنے کے لیے ادارے کی ویب سائٹ پر درخواست دیں۔ آپ کی ٹوکری کا آرڈر بک نہیں ہوگا۔"));
         Button(L("Agree and create referral", "اتفاق کریں اور حوالہ بنائیں"), async () =>
         {
             var application = await api.Call("customer/instalments", new { quoteId = basket["quote"].Str("id"), revision = terms.Str("revision"), consent = true });

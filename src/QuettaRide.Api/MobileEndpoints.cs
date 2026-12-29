@@ -176,7 +176,7 @@ public static class MobileEndpoints
             if(kind is not ("identity" or "licence" or "bike" or "photo"))throw new RuleError("Unknown document.",400);
             var rider=await db.Set<Rider>().SingleAsync(x=>x.AccountId==u.Id());
             if(AdminEndpoints.OfficeLocked(rider))throw new RuleError("This account is approved. Only the office can change documents.",403);
-            if(!SiteDesk.UploadInApp(kind))throw new RuleError("Bring the original to the Quetta Ride office. The app cannot upload this document.",403);
+            if(!SiteDesk.UploadInApp(kind))throw new RuleError("Bring the original to the City Ride office. The app cannot upload this document.",403);
             if(request.ContentLength is null or <12 or >5_000_000)throw new RuleError("Select a JPEG or PNG up to 5 MB.",400);
             var d=new Document{RiderId=u.Id(),Kind=kind,FileKey=Guid.NewGuid().ToString("N"),ContentType="image/jpeg",Created=DateTime.UtcNow};
             var dir=Directory.CreateDirectory(Path.Combine(root,"documents"));

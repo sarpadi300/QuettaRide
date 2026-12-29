@@ -24,8 +24,8 @@ public static partial class AdminEndpoints
                     "<label>Commission mode<select name=mode>"+Option("Legacy","Trial — commission is off, no balance required")+
                     Option("Before","Commission starts — collect before the ride")+Option("After","Commission starts — collect after the ride")+"</select></label>"+
                     Input("limit","Block new rides at dues (PKR)","number",(settings.Limit/100m).ToString(CultureInfo.InvariantCulture),"min=1 max=100000 step=0.01")+
-                    Input("jazzcash","Quetta Ride JazzCash number",value:settings.JazzCash,attributes:"maxlength=20")+
-                    Input("easypaisa","Quetta Ride Easypaisa number",value:settings.Easypaisa,attributes:"maxlength=20")+
+                    Input("jazzcash","City Ride JazzCash number",value:settings.JazzCash,attributes:"maxlength=20")+
+                    Input("easypaisa","City Ride Easypaisa number",value:settings.Easypaisa,attributes:"maxlength=20")+
                     Check("riderJazzCash","Allow customers to pay riders via JazzCash",settings.RiderJazzCashEnabled)+
                     Check("riderEasypaisa","Allow customers to pay riders via Easypaisa",settings.RiderEasypaisaEnabled),
                     "Save commission policy")));

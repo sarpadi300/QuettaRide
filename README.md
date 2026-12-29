@@ -1,6 +1,6 @@
-# Quetta Ride
+# City Ride
 
-Quetta Ride has two Android apps, one for customers and one for ride partners. The ASP.NET Core 10 API also serves the staff dashboard at `/admin` and real-time updates at `/live`. Production uses PostgreSQL 17 with PostGIS.
+City Ride has two Android apps, one for customers and one for ride partners. The ASP.NET Core 10 API also serves the staff dashboard at `/admin` and real-time updates at `/live`. Production uses PostgreSQL 17 with PostGIS.
 
 ## Customer account setup
 

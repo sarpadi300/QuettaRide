@@ -55,8 +55,8 @@ public partial class Home
         if (!Partner) Row(L("Become a rider", "رائیڈر بنیں"), () =>
         {
             Start("partner-note", L("Become a rider", "رائیڈر بنیں"));
-            Notice(L("Riders use the separate Quetta Ride Rider app. Ask the office for the rider download.",
-                "رائیڈرز الگ کوئٹہ رائیڈ رائیڈر ایپ استعمال کرتے ہیں۔ دفتر سے رائیڈر ایپ حاصل کریں۔"));
+            Notice(L("Riders use the separate City Ride Rider app. Ask the office for the rider download.",
+                "رائیڈرز الگ سٹی رائیڈ رائیڈر ایپ استعمال کرتے ہیں۔ دفتر سے رائیڈر ایپ حاصل کریں۔"));
             Button(L("Contact the office", "دفتر سے رابطہ کریں"), ContactUs);
             Back();
             return Task.CompletedTask;
