@@ -122,6 +122,7 @@ public partial class Home
             "ProposalReceived" or "ResponseAccepted"=>L("Rider accepted the offer","رائیڈر نے پیشکش قبول کر لی"),
             "OfferDeclined" or "ResponseDeclined" or "ProposalWithdrawn" or "OfferClosed"=>L("Rider declined or the offer closed","رائیڈر نے پیشکش بند کر دی"),
             "RideMessage"=>L("New ride message","سفر کا نیا پیغام"),
+            "DeceptionWarning"=>L("City Ride warning: do not take the ride offline.","سٹی رائیڈ کی تنبیہ: سواری ایپ سے باہر نہ کریں۔"),
             "Cancelled"=>parcelStep?L("Parcel cancelled","پارسل منسوخ ہو گیا"):L("Ride cancelled","سواری منسوخ ہوگئی"),
             "NoRiderFound"=>L("No rider found","کوئی رائیڈر نہیں ملا"),
             "PickupReminder"=>L("Pickup time is running out","پک اپ کا وقت ختم ہو رہا ہے"),

@@ -327,6 +327,25 @@ form.composer-form > button[type=submit] { background: #059669 !important; color
 .timeline p { margin: 0; color: #475569; font-size: 12.5px; }
 .trip-summary { box-shadow: 0 1px 2px rgba(15,23,42,.04); }
 .filter-tabs a { min-height: 28px; font-size: 12px; padding: 2px 10px; }
+
+/* Public pages: keep every editor tool on screen */
+.wp-desk { grid-template-columns: 210px minmax(0, 1fr) !important; }
+.wp-editor, .wp-editor.panel, form.composer-form, .composer { overflow: visible !important; min-width: 0; }
+.wp-editor .tox-tinymce { width: 100% !important; max-width: 100% !important; }
+.wp-editor .tox .tox-editor-header,
+.wp-editor .tox .tox-menubar,
+.wp-editor .tox .tox-toolbar-overlord,
+.wp-editor .tox .tox-toolbar,
+.wp-editor .tox .tox-toolbar__primary {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  height: auto !important;
+  max-height: none !important;
+  overflow: visible !important;
+  white-space: normal !important;
+}
+.wp-editor .tox .tox-toolbar__group { flex-wrap: wrap !important; }
+.wp-editor .tox .tox-tbtn, .wp-editor .tox .tox-split-button { flex: 0 0 auto !important; }
 @media (max-width: 1100px) {
   .file-stats.soft, .split-cards.trio, .split-cards.pair { grid-template-columns: 1fr 1fr; }
   td.row-actions { flex-wrap: wrap; }
@@ -416,4 +435,76 @@ form.rider-file > button { align-self: flex-end; }
 @media (max-width: 900px) {
   form.rider-file .file-grid { grid-template-columns: 1fr; }
   form.rider-file .span-2 { grid-column: auto; }
+}
+
+/* Readable KPI cards, including the old pale complaints card, plus trick alerts. */
+.metrics > div.metric.hot,
+.metrics > div.metric.danger,
+.stat-board .metric.hot,
+.stat-board .metric.danger {
+  background: #b91c1c !important;
+  color: #fff !important;
+}
+.metrics > div.metric.hot dd,
+.metrics > div.metric.danger dd,
+.metrics > div.metric.hot .metric-label,
+.metrics > div.metric.hot .metric-label a,
+.metrics > div.metric.danger .metric-label,
+.metrics > div.metric.danger .metric-label a,
+.stat-board .metric.hot dd,
+.stat-board .metric.danger dd,
+.stat-board .metric.hot .metric-label,
+.stat-board .metric.hot .metric-label a,
+.stat-board .metric.danger .metric-label,
+.stat-board .metric.danger .metric-label a { color: #fff !important; }
+.metric.danger .metric-label, .metric.hot .metric-label { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.risk-chip {
+  display: inline-flex; align-items: center; background: rgba(255,255,255,.22); color: #fff !important;
+  border-radius: 999px; padding: 1px 7px; font-size: 10px !important; font-weight: 800; line-height: 1.4;
+}
+.trick-panel { padding: 0 !important; overflow: hidden; }
+.trick-head {
+  display: flex; justify-content: space-between; align-items: flex-start; gap: 12px;
+  padding: 14px 16px 12px; border-bottom: 1px solid #e8eef5;
+}
+.trick-head h2 { margin: 0 !important; font-size: 15px !important; color: #0f172a; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.trick-head p { margin: 3px 0 0; color: #64748b; font-size: 12px; }
+.trick-all { color: #1d4ed8; font-size: 12.5px; font-weight: 750; text-decoration: none; white-space: nowrap; }
+.risk-pill { background: #dc2626; color: #fff; border-radius: 999px; padding: 2px 8px; font-size: 11px; font-weight: 800; }
+.trick-table { width: 100%; border-collapse: collapse; }
+.trick-table th { text-align: left; background: #f8fafc; color: #64748b; font-size: 11px; letter-spacing: .03em; text-transform: uppercase; padding: 8px 12px; }
+.trick-table td { vertical-align: top; padding: 12px; border-top: 1px solid #eef2f7; font-size: 12.5px; color: #334155; line-height: 1.45; }
+.trick-who { min-width: 180px; }
+.trick-code { color: #1d4ed8; font-weight: 800; text-decoration: none; font-size: 13px; }
+.trick-name { display: flex; align-items: center; gap: 6px; margin-top: 4px; color: #0f172a; font-weight: 700; }
+.trick-name svg { width: 14px; height: 14px; color: #64748b; }
+.trick-name em { font-style: normal; font-weight: 650; font-size: 11px; color: #475569; background: #f1f5f9; border-radius: 999px; padding: 1px 7px; }
+.trick-score { display: inline-flex; margin-top: 8px; background: #b45309; color: #fff; border-radius: 999px; padding: 2px 8px; font-size: 11px; font-weight: 800; }
+.trick-score.high { background: #dc2626; }
+.trick-book b { color: #0f172a; font-weight: 750; }
+.trick-book strong { color: #0f172a; }
+.trick-status { margin-top: 4px; }
+.trick-trace { min-width: 220px; }
+.trick-actions { min-width: 150px; display: flex; flex-direction: column; gap: 6px; }
+.trick-actions form, .trick-pair { margin: 0; }
+.trick-pair { display: flex; gap: 6px; }
+.trick-pair form { flex: 1; }
+.trick-actions .trick-btn, .trick-pair .trick-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 4px; width: 100%;
+  min-height: 30px; padding: 4px 8px; border-radius: 8px; border: 0; cursor: pointer;
+  font-size: 12px; font-weight: 750; text-decoration: none; background-image: none !important; box-shadow: none !important;
+}
+.trick-btn.gps { background: #1d4ed8 !important; color: #fff !important; }
+.trick-btn.gps svg { width: 14px; height: 14px; }
+.trick-btn.warn { background: #fff !important; color: #b45309 !important; border: 1px solid #f59e0b !important; }
+.trick-btn.stop { background: #dc2626 !important; color: #fff !important; }
+.trick-note {
+  display: flex; align-items: flex-start; gap: 8px; margin: 0; padding: 10px 14px 12px;
+  color: #64748b; font-size: 12px; border-top: 1px solid #eef2f7;
+}
+.trick-note svg { width: 14px; height: 14px; flex: 0 0 auto; margin-top: 1px; }
+.trick-panel > .field-hint { margin: 0; padding: 12px 16px 16px; }
+@media (max-width: 900px) {
+  .trick-head { flex-direction: column; }
+  .trick-actions { min-width: 0; }
 }

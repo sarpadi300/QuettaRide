@@ -237,9 +237,9 @@ public static class LetterPdf
     static void Text(StringBuilder b, float x, float y, int size, string text) =>
         WriteText(b, x, y, size, text, false);
 
-    static void WriteText(StringBuilder b, float x, float y, int size, string text, bool bold)
+    static void WriteText(StringBuilder b, float x, float y, float size, string text, bool bold)
     {
-        b.Append("BT /F").Append(bold ? '2' : '1').Append(' ').Append(size).Append(" Tf ")
+        b.Append("BT /F").Append(bold ? '2' : '1').Append(' ').Append(size.ToString("0.0", CultureInfo.InvariantCulture)).Append(" Tf ")
             .Append(x.ToString("0.0", CultureInfo.InvariantCulture)).Append(' ')
             .Append(y.ToString("0.0", CultureInfo.InvariantCulture)).Append(" Td (")
             .Append(text).Append(") Tj ET\n");
@@ -347,66 +347,54 @@ public static class LetterPdf
             body.Add(line);
         }
         if (body.Count == 0 && intro.Count == 0) body.Add("The office has not published this page yet.");
+        body = Reflow(body);
         var introText = IntroText(intro);
         var pages = new List<string>();
         var page = new StringBuilder();
         Open(page, title, subtitle, phone, site, office);
         float top = FullSheet() ? 710f : 770f;
-        float frameTop = 0;
-        bool framing = false;
-        void CloseFrame()
-        {
-            if (!framing) return;
-            float h = frameTop - top;
-            if (h > 1)
-            {
-                page.Append("0.812 0.886 0.855 RG 0.8 w ");
-                page.Append(N(36)).Append(' ').Append(N(top)).Append(' ').Append(N(523)).Append(' ').Append(N(h)).Append(" re S\n");
-            }
-            framing = false;
-        }
-        void OpenFrame() { frameTop = top; framing = true; }
         void Fit(float h)
         {
             if (top - h >= 54) return;
-            bool again = framing;
-            CloseFrame();
             pages.Add(page.ToString());
             page.Clear();
             Open(page, title.Contains("continued", StringComparison.OrdinalIgnoreCase) ? title : title + " (continued)", subtitle, phone, site, office);
             top = FullSheet() ? 710f : 770f;
-            framing = false;
-            if (again) OpenFrame();
         }
         if (facts is { Count: > 0 })
         {
             Fit(18);
             top = Band(page, top, "RIDER AND SERVICE DETAILS");
+            top = CompanyStrip(page, top, office, phone, site, Fit);
             bool mint = false;
-            for (int i = 0; i < facts.Count; i += 2)
+            for (int i = 0; i < facts.Count; i++)
             {
-                var right = i + 1 < facts.Count ? facts[i + 1] : ("", "");
-                FactRow(page, ref top, facts[i].Label, facts[i].Value, right.Item1, right.Item2, mint, Fit);
+                var next = i + 1 < facts.Count ? facts[i + 1] : default;
+                bool pair = next.Label is { Length: > 0 } && Shown(facts[i].Value).Length <= 36 && Shown(next.Value).Length <= 36;
+                if (pair)
+                {
+                    FactRow(page, ref top, facts[i].Label, facts[i].Value, next.Label, next.Value, mint, Fit);
+                    i++;
+                }
+                else WideFact(page, ref top, facts[i].Label, facts[i].Value, mint, Fit);
                 mint = !mint;
             }
         }
         bool showTerms = facts != null || intro.Count > 0;
         if (showTerms)
         {
-            float creamH = introText.Length == 0 ? 0 : 8 + LinesOf(introText, 104).Count * 10.5f;
+            float creamH = introText.Length == 0 ? 0 : 8 + LinesOf(introText, 108).Count * 11f;
             if (top - (26 + creamH) < 54) Fit(26 + creamH);
             else if (facts != null) top -= 10;
             top = Band(page, top, "TERMS AND CONDITIONS");
         }
-        OpenFrame();
         if (introText.Length > 0)
         {
-            float h = 8 + LinesOf(introText, 104).Count * 10.5f;
+            float h = 8 + LinesOf(introText, 108).Count * 11f;
             Fit(h);
             top = Cream(page, top, introText);
         }
         foreach (var line in body) Prose(page, ref top, line, Fit);
-        CloseFrame();
         if (signed != null || agreed != null || date != null)
         {
             var person = Shown(signed);
@@ -453,93 +441,179 @@ public static class LetterPdf
         return bottom;
     }
 
+    static float CompanyStrip(StringBuilder b, float top, string office, string phone, string site, Action<float> fit)
+    {
+        var place = string.IsNullOrWhiteSpace(office) ? "City Ride, Quetta Balochistan" : office.Trim();
+        var tel = string.IsNullOrWhiteSpace(phone) ? "081-00000000 | +92 3100000000" : phone.Trim();
+        var web = string.IsNullOrWhiteSpace(site) || site.StartsWith("Generated", StringComparison.OrdinalIgnoreCase) ? "https://cityride.com" : site.Trim();
+        string[] lines = ["City Ride (C-Ride)   ·   Rides & deliveries", "Office: " + place, "Phone: " + tel + "     Website: " + web];
+        float h = 10 + lines.Length * 13f;
+        fit(h);
+        float bottom = top - h;
+        Fill(b, "0.996 0.973 0.902", 36, bottom, 523, h);
+        b.Append("0.773 0.627 0.349 rg 36 ").Append(N(bottom)).Append(" 4 ").Append(N(h)).Append(" re f\n");
+        Ink(b, "0.478 0.329 0.075");
+        float y = bottom + h - 14;
+        WriteText(b, 48, y, 11, Clean(lines[0]), true);
+        Ink(b, "0.067 0.094 0.153");
+        y -= 13;
+        WriteText(b, 48, y, 9, Clean(lines[1]), false);
+        y -= 13;
+        WriteText(b, 48, y, 9, Clean(lines[2]), false);
+        return bottom;
+    }
+
+    static void WideFact(StringBuilder b, ref float top, string label, string value, bool mint, Action<float> fit)
+    {
+        label = WithColon(label);
+        var lines = LinesOf(Shown(value), 72);
+        if (lines.Count == 0) lines.Add("-");
+        float h = Math.Max(20f, 8f + lines.Count * 13f);
+        fit(h);
+        float bottom = top - h;
+        Fill(b, mint ? "0.941 0.980 0.965" : "1 1 1", 36, bottom, 523, h);
+        Fill(b, mint ? "0.886 0.949 0.922" : "0.945 0.976 0.965", 36, bottom, 156, h);
+        b.Append("0.043 0.400 0.263 rg 36 ").Append(N(bottom)).Append(" 3.5 ").Append(N(h)).Append(" re f\n");
+        Ink(b, "0.043 0.400 0.263");
+        WriteText(b, 46, bottom + h - 14, 9, Clean(label), true);
+        Ink(b, "0.067 0.094 0.153");
+        float y = bottom + h - 14;
+        foreach (var line in lines)
+        {
+            WriteText(b, 200, y, 10, Clean(line), false);
+            y -= 13;
+        }
+        top = bottom;
+    }
+
     static void FactRow(StringBuilder b, ref float top, string l1, string v1, string l2, string v2, bool mint, Action<float> fit)
     {
         l1 = WithColon(l1);
         l2 = WithColon(l2);
-        var left = LinesOf(Shown(v1), 28);
-        var right = LinesOf(Shown(v2), 28);
+        var left = LinesOf(Shown(v1), 32);
+        var right = LinesOf(Shown(v2), 32);
         if (left.Count == 0) left.Add("-");
         if (l2.Length > 0 && right.Count == 0) right.Add("-");
         int n = Math.Max(1, Math.Max(left.Count, right.Count));
-        float h = Math.Max(16f, 7f + n * 11f);
+        float h = Math.Max(18f, 8f + n * 12f);
         fit(h);
         float bottom = top - h;
-        Fill(b, mint ? "0.949 0.973 0.961" : "1 1 1", 36, bottom, 523, h);
-        b.Append("0.812 0.886 0.855 RG 0.6 w\n");
-        float[] widths = [112f, 149f, 112f, 150f];
-        float x = 36;
-        foreach (var w in widths)
-        {
-            b.Append(N(x)).Append(' ').Append(N(bottom)).Append(' ').Append(N(w)).Append(' ').Append(N(h)).Append(" re S\n");
-            x += w;
-        }
-        float baseline = bottom + h - 11.5f;
+        Fill(b, mint ? "0.941 0.980 0.965" : "1 1 1", 36, bottom, 523, h);
+        Fill(b, mint ? "0.886 0.949 0.922" : "0.945 0.976 0.965", 36, bottom, 118, h);
+        Fill(b, mint ? "0.886 0.949 0.922" : "0.945 0.976 0.965", 297, bottom, 118, h);
+        b.Append("0.043 0.400 0.263 rg 36 ").Append(N(bottom)).Append(" 3.5 ").Append(N(h)).Append(" re f\n");
+        float baseline = bottom + h - 13f;
         Ink(b, "0.043 0.400 0.263");
-        if (l1.Length > 0) WriteText(b, 42, baseline, 8, Clean(l1), true);
-        if (l2.Length > 0) WriteText(b, 303, baseline, 8, Clean(l2), true);
-        Ink(b, "0.102 0.102 0.102");
+        if (l1.Length > 0) WriteText(b, 44, baseline, 8, Clean(l1), true);
+        if (l2.Length > 0) WriteText(b, 305, baseline, 8, Clean(l2), true);
+        Ink(b, "0.067 0.094 0.153");
         float y = baseline;
-        foreach (var line in left) { WriteText(b, 152, y, 8, Clean(line), false); y -= 11; }
+        foreach (var line in left) { WriteText(b, 158, y, 9, Clean(line), false); y -= 12; }
         y = baseline;
-        foreach (var line in right) { WriteText(b, 415, y, 8, Clean(line), false); y -= 11; }
+        foreach (var line in right) { WriteText(b, 419, y, 9, Clean(line), false); y -= 12; }
         top = bottom;
     }
 
     static float Cream(StringBuilder b, float top, string text)
     {
-        var lines = LinesOf(text, 104);
-        float h = 8 + lines.Count * 10.5f;
+        var lines = LinesOf(text, 108);
+        float h = 10 + lines.Count * 11f;
         float bottom = top - h;
         Fill(b, "0.984 0.961 0.878", 36, bottom, 523, h);
         Ink(b, "0.239 0.188 0.043");
-        float y = bottom + h - 11;
+        float y = bottom + h - 12;
         foreach (var line in lines)
         {
             WriteText(b, 44, y, 8, Clean(line), true);
-            y -= 10.5f;
+            y -= 11f;
         }
         return bottom;
     }
 
     static void Prose(StringBuilder b, ref float top, string line, Action<float> fit)
     {
-        if (HeadingLine(line))
+        if (SectionTitle(line))
         {
-            var lines = LinesOf(NiceTitle(line), 88);
-            float h = 8 + lines.Count * 13f;
+            var lines = LinesOf(line.Trim(), 92);
+            float h = 6 + lines.Count * 15f;
             fit(h);
             float bottom = top - h;
-            Fill(b, "1 1 1", 36, bottom, 523, h);
             Ink(b, "0.043 0.400 0.263");
-            float y = bottom + h - 13;
-            foreach (var ln in lines) { WriteText(b, 44, y, 10, Clean(ln), true); y -= 13; }
+            float y = bottom + h - 14;
+            foreach (var ln in lines) { WriteText(b, 40, y, 12, Clean(ln), true); y -= 15; }
             top = bottom;
             return;
         }
         int colon = line.IndexOf(':');
         string label = "", rest = line;
-        if (colon is > 1 and < 68)
+        if (colon is > 1 and < 96 && LabelLead(line[..colon]))
         {
             label = line[..(colon + 1)].Trim();
             rest = line[(colon + 1)..].Trim();
         }
         var wrapped = WrapClause(label, rest);
-        float ph = 4 + wrapped.Count * 13f;
+        float ph = 3 + wrapped.Count * 12.5f;
         fit(ph);
         float pb = top - ph;
-        Fill(b, "1 1 1", 36, pb, 523, ph);
-        float by = pb + ph - 12;
+        float by = pb + ph - 11;
         foreach (var row in wrapped)
         {
             foreach (var run in row)
             {
-                Ink(b, run.Green ? "0.043 0.400 0.263" : "0.118 0.145 0.173");
-                WriteText(b, run.X, by, 9, Clean(run.Text), run.Green);
+                Ink(b, run.Green ? "0.043 0.400 0.263" : "0.067 0.094 0.153");
+                WriteText(b, run.X, by, run.Green ? 10 : 9.5f, Clean(run.Text), run.Green);
             }
-            by -= 13;
+            by -= 12.5f;
         }
         top = pb;
+    }
+
+    static bool SectionTitle(string line)
+    {
+        var s = line.Trim();
+        if (HeadingLine(s) && s.IndexOf(':') < 0) return true;
+        if (Regex.IsMatch(s, @"^(Annex|Article|Chapter)\b", RegexOptions.IgnoreCase) && s.Length <= 120 && !s.EndsWith('.')) return true;
+        if (!Regex.IsMatch(s, @"^\d{1,3}[\.\)]\s+\S")) return false;
+        int colon = s.IndexOf(':');
+        if (colon < 0) return s.Length <= 120;
+        return s[(colon + 1)..].Trim().Length < 8;
+    }
+
+    static bool LabelLead(string lead)
+    {
+        var s = lead.Trim();
+        if (s.Length is < 2 or > 90) return false;
+        int words = s.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length;
+        return words <= 16;
+    }
+
+    static List<string> Reflow(List<string> lines)
+    {
+        var merged = new List<string>();
+        foreach (var raw in lines)
+        {
+            var line = Regex.Replace(raw ?? "", @"\s+", " ").Trim();
+            if (line.Length == 0) continue;
+            if (merged.Count == 0 || StartsClause(line) || !Continues(merged[^1], line))
+                merged.Add(line);
+            else
+                merged[^1] = merged[^1] + " " + line;
+        }
+        return merged;
+    }
+
+    static bool StartsClause(string line) =>
+        SectionTitle(line) || HeadingLine(line) || BannerLine(line) || MetaLine(line) ||
+        Regex.IsMatch(line, @"^\d{1,3}[\.\)]\s+\S");
+
+    static bool Continues(string previous, string line)
+    {
+        if (line.Length == 0 || StartsClause(line)) return false;
+        if (previous.EndsWith(':')) return true;
+        if (StartsClause(previous) && previous.IndexOf(':') < 0) return false;
+        if (char.IsLower(line[0])) return true;
+        char last = previous[^1];
+        return last is not '.' and not '?' and not '!';
     }
 
     static float SignRow(StringBuilder b, float top, string person, string agreed, string date)
@@ -570,19 +644,47 @@ public static class LetterPdf
     {
         var lines = new List<List<Piece>>();
         var body = (rest ?? "").Trim();
+        const float left = 40f;
         if (label.Length == 0)
         {
-            var plain = LinesOf(body.Length == 0 ? "-" : body, 90);
-            if (plain.Count == 0) plain.Add("-");
-            foreach (var ln in plain) lines.Add([new Piece(ln, false, 44)]);
+            foreach (var ln in LinesOrDash(body, 104)) lines.Add([new Piece(ln, false, left)]);
             return lines;
         }
-        foreach (var ln in LinesOf(label, 90))
-            lines.Add([new Piece(ln, true, 44)]);
-        if (body.Length == 0) return lines;
-        foreach (var ln in LinesOf(body, 88))
-            lines.Add([new Piece(ln, false, 56)]);
+        var labelLines = LinesOf(label, 96);
+        if (labelLines.Count > 1 || body.Length == 0)
+        {
+            foreach (var ln in labelLines) lines.Add([new Piece(ln, true, left)]);
+            foreach (var ln in LinesOf(body, 104)) lines.Add([new Piece(ln, false, left)]);
+            return lines;
+        }
+        float labelWidth = label.Length * 5.15f;
+        int room = Math.Max(18, (int)((500f - labelWidth) / 4.7f));
+        var words = body.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var first = new StringBuilder();
+        int used = 0;
+        while (used < words.Length)
+        {
+            var word = words[used];
+            int next = first.Length == 0 ? word.Length : first.Length + 1 + word.Length;
+            if (next > room && first.Length > 0) break;
+            if (first.Length > 0) first.Append(' ');
+            first.Append(word);
+            used++;
+            if (word.Length > room) break;
+        }
+        var row = new List<Piece> { new(label, true, left) };
+        if (first.Length > 0) row.Add(new(" " + first, false, left + labelWidth));
+        lines.Add(row);
+        var tail = string.Join(' ', words.Skip(used));
+        foreach (var ln in LinesOf(tail, 104)) lines.Add([new Piece(ln, false, left)]);
         return lines;
+    }
+
+    static List<string> LinesOrDash(string body, int width)
+    {
+        var plain = LinesOf(body.Length == 0 ? "-" : body, width);
+        if (plain.Count == 0) plain.Add("-");
+        return plain;
     }
 
     static void Fill(StringBuilder b, string rgb, float x, float y, float w, float h) =>

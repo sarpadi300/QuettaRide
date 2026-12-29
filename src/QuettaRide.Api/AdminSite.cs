@@ -596,7 +596,10 @@ public static partial class AdminEndpoints
                 license_key:'gpl',
                 menubar:'file edit view insert format tools table',
                 plugins:'advlist autolink lists link image media table code fullscreen preview searchreplace visualblocks wordcount directionality',
-                toolbar:'blocks fontsize | bold italic underline strikethrough | forecolor backcolor | alignleft aligncenter alignright alignjustify | bullist numlist | ltr rtl | link image table | removeformat undo redo',
+                toolbar: [
+                  'undo redo | blocks fontsize | bold italic underline strikethrough | forecolor backcolor | removeformat',
+                  'alignleft aligncenter alignright alignjustify | bullist numlist outdent indent | ltr rtl | link image media table | code preview fullscreen'
+                ],
                 toolbar_mode:'wrap',
                 height:460,
                 min_height:320,

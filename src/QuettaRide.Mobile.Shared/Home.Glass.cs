@@ -638,7 +638,7 @@ public partial class Home
         Tower(4, 14, 7, 16);
         Tower(13, 6, 9, 24);
         Tower(24, 12, 7, 18);
-        var road = new Path
+        var road = new Microsoft.Maui.Controls.Shapes.Path
         {
             Data = Road(2, 32, 18, 28, 34, 33),
             Stroke = C("#0F6B50"), StrokeThickness = 1.8, StrokeLineCap = PenLineCap.Round, Aspect = Stretch.Fill
@@ -663,7 +663,7 @@ public partial class Home
         Tower(10, 28, 16, 40);
         Tower(30, 8, 22, 60);
         Tower(56, 22, 16, 46);
-        var road = new Path
+        var road = new Microsoft.Maui.Controls.Shapes.Path
         {
             Data = Road(6, 78, 48, 86, 104, 58),
             Stroke = C("#0F6B50"), StrokeThickness = 2.2, StrokeLineCap = PenLineCap.Round, Aspect = Stretch.Fill

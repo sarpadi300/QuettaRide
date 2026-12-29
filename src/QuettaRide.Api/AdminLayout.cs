@@ -184,6 +184,7 @@ public static partial class AdminEndpoints
             "support" => "<path d='M21 12a8 8 0 0 1-8 8H9l-5 2 1-5a8 8 0 1 1 16-5z'/><path d='M8.5 10.5h7m-7 4h4'/>",
             "finance" => "<path d='M5 3h14v18l-3-2-4 2-4-2-3 2z'/><path d='M8.5 8H15m-6.5 4H15'/>",
             "settings" => "<path d='M3 7h8m5 0h5M3 17h3m5 0h10'/><circle cx='13.5' cy='7' r='2.5'/><circle cx='8.5' cy='17' r='2.5'/>",
+            "shield" => "<path d='M12 3 5 6v6c0 4.2 2.8 7.2 7 9 4.2-1.8 7-4.8 7-9V6z'/><path d='M9 12l2 2 4-4'/>",
             "alerts" => "<path d='M5 17h14l-2-4V9a5 5 0 0 0-10 0v4zM10 20a2.5 2.5 0 0 0 4 0'/>",
             "signout" => "<path d='M9 4H4v16h5m5-13 5 5-5 5m-6-5h11'/>",
             "login" => "<path d='M14 4h6v16h-6M10 12H3m0 0 4-4m-4 4 4 4'/>",

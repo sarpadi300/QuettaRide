@@ -9,8 +9,11 @@ public static partial class AdminEndpoints
 {
     static void MapDashboard(RouteGroupBuilder admin)
     {
-        admin.MapGet("",Overview);
-        admin.MapGet("/find",FindPage);
+        admin.MapGet("", Overview);
+        admin.MapGet("/deception", DeceptionPage);
+        admin.MapPost("/deception/warn", WarnDeception);
+        admin.MapPost("/deception/suspend", SuspendDeception);
+        admin.MapGet("/find", FindPage);
         admin.MapGet("/access-denied",(HttpContext ctx) =>
             ConsolePage(ctx,"Access restricted","Your account does not have permission to use this workspace.",
                 "<a class=action href='/admin'>Back to overview</a>",status:403));
@@ -30,16 +33,23 @@ public static partial class AdminEndpoints
         admin.MapPost("/profile/password",ChangeOwnPassword);
     }
 
-    static async Task<IResult> Overview(HttpContext ctx,RideDb db)
+    static async Task<IResult> Overview(HttpContext ctx, RideDb db, IAntiforgery af)
     {
-        bool Can(string code) => StaffAccess.Has(ctx.User,code);
+        bool Can(string code) => StaffAccess.Has(ctx.User, code);
+        var alerts = Can("bookings") || Can("riders") ? await Deception.Scan(db) : [];
         var metrics = new StringBuilder();
-        void Metric(string name,int count,string icon,string tone,string url)
+        void Metric(string name, int count, string icon, string tone, string url)
         {
             metrics.Append($"<div class='metric {tone}'><dt><span class=metric-icon>{Icon(icon)}</span><span class=metric-label><a href='{url}'>{E(name)}</a></span></dt><dd>{count:N0}</dd></div>");
         }
-        if(Can("support"))
-            Metric("Open complaints",await db.Set<Ticket>().CountAsync(t=>t.Status=="Open"),"alerts","hot","/admin/support");
+        if (Can("bookings") || Can("riders"))
+        {
+            var high = alerts.Count(a => a.High);
+            metrics.Append($"<div class='metric danger'><dt><span class=metric-icon>{Icon("shield")}</span><span class=metric-label><a href='/admin/deception'>Trick / Deception Alerts</a>" +
+                (high > 0 ? "<small class=risk-chip>High Risk</small>" : "") + $"</span></dt><dd>{alerts.Count:N0}</dd></div>");
+        }
+        else if (Can("support"))
+            Metric("Open complaints", await db.Set<Ticket>().CountAsync(t => t.Status == "Open"), "alerts", "hot", "/admin/support");
         if(Can("bookings"))
         {
             Metric("Searching for a rider",await db.Set<Trip>().CountAsync(t=>t.State=="Searching"),"dispatch","amber","/admin/dispatch?q=Searching");
@@ -65,13 +75,15 @@ public static partial class AdminEndpoints
                 : "<div class=table-scroll><table class=desk-table><thead><tr><th>From</th><th>Complaint</th><th>When</th><th></th></tr></thead><tbody>"+
                   string.Concat(openTickets.Select(t=>$"<tr><td>{E(t.Name)}<small>{E(t.Role)}</small></td><td>{E(t.Message.Length>140?t.Message[..140]:t.Message)}</td><td>{Time(t.Created)}</td><td><a class='pill edit' href='/admin/support'>Review</a></td></tr>"))+
                   "</tbody></table></div>";
-            complaintPanel = Panel("Priority complaints", complaintRows+"<p><a href='/admin/support'>Open the complaints desk</a></p>");
+            if (openCount > 0)
+                complaintPanel = Panel("Priority complaints", complaintRows + "<p><a href='/admin/support'>Open the complaints desk</a></p>");
         }
         body.Append("<div class=stat-board>");
-        body.Append(await DeskStats(ctx,db));
-        if(metrics.Length>0) body.Append("<dl class=metrics>"+metrics+"</dl>");
+        body.Append(await DeskStats(ctx, db));
+        if (metrics.Length > 0) body.Append("<dl class=metrics>" + metrics + "</dl>");
         body.Append("</div>");
-        if(complaintPanel.Length>0) body.Append(complaintPanel);
+        if (Can("bookings") || Can("riders")) body.Append(TrickBoard(ctx, af, alerts, true));
+        if (complaintPanel.Length > 0) body.Append(complaintPanel);
         var links = StaffAccess.Modules.Where(m=>Can(m.Code) && m.Code!="support").DistinctBy(m=>m.Url)
             .Select(m=>WorkspaceLink(m.Url,m.Label,m.Icon)).ToList();
         if(Can("support")) links.Insert(0, WorkspaceLink("/admin/support","Support cases","support"));
@@ -115,6 +127,98 @@ public static partial class AdminEndpoints
         cards.Append("</dl>");
         return cards.ToString();
     }
+
+    static async Task<IResult> DeceptionPage(HttpContext ctx, RideDb db, IAntiforgery af)
+    {
+        if (!StaffAccess.Has(ctx.User, "bookings") && !StaffAccess.Has(ctx.User, "riders")) return Results.Forbid();
+        var alerts = await Deception.Scan(db);
+        return ConsolePage(ctx, "Trick / Deception Alerts",
+            "Customer cancels checked against the rider's chat, the cancelled route, and the next start.",
+            TrickBoard(ctx, af, alerts, false));
+    }
+
+    static async Task<IResult> WarnDeception(HttpContext ctx, RideDb db)
+    {
+        if (!StaffAccess.Has(ctx.User, "riders") && !StaffAccess.Has(ctx.User, "bookings")) return Results.Forbid();
+        var form = await ctx.Request.ReadFormAsync();
+        if (!Guid.TryParse(form["rider"], out var rider) || !Guid.TryParse(form["trip"], out var trip))
+            throw new RuleError("Choose an alert.", 400);
+        var account = await db.Set<Account>().FindAsync(rider);
+        if (account is not { Role: "Partner" }) throw new RuleError("Rider not found.", 404);
+        db.Add(new Notice { AccountId = rider, Kind = "DeceptionWarning", TripId = trip, Due = DateTime.UtcNow });
+        Audit(db, ctx.User, "Warned rider", rider.ToString(), "Trick / deception on trip " + trip);
+        return Results.Redirect(SafeAdmin(form["back"]));
+    }
+
+    static async Task<IResult> SuspendDeception(HttpContext ctx, RideDb db)
+    {
+        if (!StaffAccess.Has(ctx.User, "riders")) return Results.Forbid();
+        var form = await ctx.Request.ReadFormAsync();
+        if (!Guid.TryParse(form["rider"], out var id) || !Guid.TryParse(form["trip"], out var trip))
+            throw new RuleError("Choose a rider.", 400);
+        var account = await db.Set<Account>().FindAsync(id) ?? throw new RuleError("Rider not found.", 404);
+        if (account.Role != "Partner") throw new RuleError("Rider not found.", 404);
+        var row = await db.Set<Rider>().SingleOrDefaultAsync(r => r.AccountId == id);
+        if (row?.Review is "Approved (development)" or "Testing")
+            throw new RuleError("This demo rider stays approved. Suspend a live rider only.", 400);
+        account.Enabled = false;
+        var marks = SiteDesk.Marks();
+        marks[id.ToString()] = "Suspended";
+        SiteDesk.SaveMarks(marks);
+        if (row != null) { row.Online = false; row.Review = "Suspended"; }
+        await db.Set<Session>().Where(s => s.AccountId == id && !s.Revoked).ExecuteUpdateAsync(s => s.SetProperty(x => x.Revoked, true));
+        db.Add(new Notice { AccountId = id, Kind = "DeceptionWarning", TripId = trip, Due = DateTime.UtcNow });
+        Audit(db, ctx.User, "Suspended rider", id.ToString(), "Trick / deception on trip " + trip);
+        return Results.Redirect("/admin");
+    }
+
+    static string SafeAdmin(string? back)
+    {
+        if (string.IsNullOrEmpty(back) || !back.StartsWith("/admin", StringComparison.Ordinal)) return "/admin";
+        if (back.Contains('\\') || back.Contains("//") || back.Contains("..") || back.Length > 80) return "/admin";
+        return back;
+    }
+
+    static string TrickBoard(HttpContext ctx, IAntiforgery af, List<Deception.Alert> alerts, bool overview)
+    {
+        var token = Token(ctx, af);
+        var back = overview ? "/admin" : "/admin/deception";
+        bool canSuspend = StaffAccess.Has(ctx.User, "riders");
+        bool canWarn = canSuspend || StaffAccess.Has(ctx.User, "bookings");
+        var shown = overview ? alerts.Take(4).ToList() : alerts;
+        var high = alerts.Count(a => a.High);
+        var head = "<header class=trick-head><div><h2>Trick / Deception Detection Alerts" +
+            (high > 0 ? $" <span class=risk-pill>High Risk ({high})</span>" : "") +
+            "</h2><p>Recent suspicious customer-rider collusion and false cancellations detected via route tracking</p></div>" +
+            (overview && alerts.Count > shown.Count ? "<a class=trick-all href='/admin/deception'>View All Alerts</a>" : "") +
+            "</header>";
+        if (shown.Count == 0)
+            return "<section class='panel trick-panel'>" + head +
+                "<p class=field-hint>No trick alerts in the last 2 days. A customer cancel is flagged only when the rider's next start lines up with that trip.</p></section>";
+        var rows = new StringBuilder();
+        foreach (var a in shown)
+        {
+            var who = $"<a class=trick-code href='/admin/people/riders/{a.RiderId}'>#{E(a.RiderCode)}</a>" +
+                $"<div class=trick-name>{Icon("user")}<span>{E(a.RiderName)}</span><em>{E(a.Vehicle)}</em></div>" +
+                $"<span class='trick-score{(a.High ? " high" : "")}'>{a.Score}% Trick Probability</span>";
+            var book = $"<b>{E(a.CancelLine)}</b><div>Customer Pickup: <strong>{E(a.Pickup)}</strong> → Dropoff: <strong>{E(a.Dropoff)}</strong></div>" +
+                "<div class=trick-status>Status: <span class='badge red'>Cancelled by Customer</span></div>";
+            var acts = $"<a class='trick-btn gps' href='/admin/trip/{a.TripId}'>{Icon("dispatch")} View GPS Trace</a><div class=trick-pair>";
+            if (canWarn) acts += TrickAct("/admin/deception/warn", token, a, back, "Warn", "warn");
+            if (canSuspend) acts += TrickAct("/admin/deception/suspend", token, a, back, "Suspend", "stop");
+            acts += "</div>";
+            rows.Append($"<tr><td class=trick-who>{who}</td><td class=trick-book>{book}</td><td class=trick-trace>{E(a.TraceLine)}</td><td class=trick-actions>{acts}</td></tr>");
+        }
+        var note = shown[0].High
+            ? "System alert: High probability of an offline ride to bypass the company commission. This does not take money by itself."
+            : "System alert: Possible offline ride. Check the cancelled trip against the rider's next start. This does not take money by itself.";
+        return "<section class='panel trick-panel'>" + head +
+            "<div class=table-scroll><table class='desk-table trick-table'><thead><tr><th>Rider Info</th><th>Cancelled Booking Details</th><th>Post-Cancel GPS & Next Booking Trace</th><th>Actions</th></tr></thead><tbody>" +
+            rows + "</tbody></table></div><p class=trick-note>" + Icon("alerts") + E(note) + "</p></section>";
+    }
+
+    static string TrickAct(string action, string token, Deception.Alert alert, string back, string label, string tone) =>
+        $"<form method=post action='{action}'>{token}{Hidden("rider", alert.RiderId)}{Hidden("trip", alert.TripId)}{Hidden("back", back)}<button class='trick-btn {tone}' type=submit>{E(label)}</button></form>";
 
     static async Task<IResult> FindPage(HttpContext ctx,RideDb db,string? q)
     {

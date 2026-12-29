@@ -77,6 +77,7 @@ public sealed class Push(IHttpClientFactory http,IConfiguration cfg)
             "OfferDeclined" or "ProposalWithdrawn"=>"A rider declined the offer.",
             "ProposalReceived"=>"A rider accepted your offer.",
             "RideMessage"=>"New message in your trip chat.",
+            "DeceptionWarning"=>"City Ride warning: do not ask the customer to cancel and take the ride offline.",
             _=>parcel?"Open the app for a parcel update.":"Open the app for a ride update."
         };
         var title=parcel?"City Ride parcel":"City Ride";
